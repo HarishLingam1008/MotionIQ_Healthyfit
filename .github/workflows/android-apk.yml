@@ -52,8 +52,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.3.0 >/dev/null 2>&1; then
-            gh release upload v1.3.0 MotionIQ.apk MotionIQ-arm64.apk --clobber
+          if gh release view v1.3.1 >/dev/null 2>&1; then
+            gh release upload v1.3.1 MotionIQ.apk MotionIQ-arm64.apk --clobber
           else
-            gh release create v1.3.0 MotionIQ.apk MotionIQ-arm64.apk --title "MotionIQ v1.3.0" --notes "MotionIQ v1.3.0: every screen now has its own distinct 3D animated theme (login nebula with orbiting spheres, activity pulse rings, analytics 3D bars, AI coach sparkle orbit, DNA helix, gold confetti goals, map route grid and more), a stunning new login + splash, and per-screen 3D transitions. Always-on step counting unchanged. MotionIQ.apk is universal for all phones; MotionIQ-arm64.apk is smaller for modern 64-bit phones. After installing, allow Physical Activity + notifications, and allow background counting when prompted."
+            gh release create v1.3.1 MotionIQ.apk MotionIQ-arm64.apk --title "MotionIQ v1.3.1" --notes "MotionIQ v1.3.1: urgent fix — login buttons are clickable again (the taller 3D login form was centred inside a scrollable container, displacing tap targets; decorative 3D scenes are now pinned behind content and touch-transparent on every screen). Per-screen 3D themes and always-on step counting unchanged. MotionIQ.apk is universal for all phones; MotionIQ-arm64.apk is smaller for modern 64-bit phones. After installing, allow Physical Activity + notifications, and allow background counting when prompted."
           fi

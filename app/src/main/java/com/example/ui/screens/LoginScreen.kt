@@ -20,12 +20,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -146,17 +148,24 @@ fun LoginScreen(
       Box(modifier = Modifier.fillMaxSize()) {
         // Immersive aurora-nebula 3D scene (non-interactive, never blocks taps).
         SceneBackground(ScreenScenes.Login)
-        Box(
+        // v1.3.1 fix: do NOT centre a taller-than-screen column inside a
+        // scrollable Box (contentAlignment = Center). The 3D header made the
+        // form taller than the viewport, so it was placed at a negative
+        // offset (logo clipped off-screen) and tap targets were displaced
+        // from where buttons were drawn — nothing was clickable.
+        // BoxWithConstraints + heightIn(min = viewport) centres when it fits
+        // and scrolls correctly, with aligned hit-testing, when it does not.
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
-                .verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.Center
+                .verticalScroll(rememberScrollState())
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 32.dp),
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {

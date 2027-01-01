@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -425,7 +426,7 @@ fun ConfettiOverlay(
     }
 
     if (animProgress.value < 1f) {
-        Canvas(modifier = Modifier.fillMaxSize().testTag("confetti_overlay")) {
+        Canvas(modifier = Modifier.fillMaxSize().clearAndSetSemantics {}.testTag("confetti_overlay")) {
             val width = size.width
             val height = size.height
 

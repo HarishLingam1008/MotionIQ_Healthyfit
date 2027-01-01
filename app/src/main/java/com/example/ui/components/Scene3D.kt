@@ -13,6 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -206,7 +208,8 @@ fun OrbitRingDecoration(colors: List<Color>, modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
         label = "logoOrbitSpin"
     )
-    Canvas(modifier = modifier) {
+    // Decorative only: behind content, no semantics, never intercepts touches.
+    Canvas(modifier = modifier.zIndex(-1f).clearAndSetSemantics {}) {
         val cx = size.width / 2f; val cy = size.height / 2f
         for (ring in 0 until 3) {
             val rx = size.width * (0.34f + ring * 0.07f)
@@ -249,7 +252,9 @@ fun SceneBackground(spec: SceneSpec, modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse),
         label = "scenePulse"
     )
-    Canvas(modifier = modifier.fillMaxSize()) {
+    // Decorative only: pinned behind content (zIndex -1), no semantics,
+    // no pointer input — can never block taps on any screen.
+    Canvas(modifier = modifier.zIndex(-1f).clearAndSetSemantics {}.fillMaxSize()) {
         val w = size.width; val h = size.height
         drawRect(brush = Brush.verticalGradient(spec.sky))
         // Shared parallax colour orbs (two depth layers, opposite drift).
