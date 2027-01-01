@@ -31,7 +31,13 @@ jobs:
           cp .env.example .env
           keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
       - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: |
+          ./gradlew :app:testDebugUnitTest --stacktrace || {
+            echo "=== failing test reports ==="
+            grep -R -h -A 25 "<failure" app/build/test-results/ 2>/dev/null | head -n 200
+            grep -R -h -A 25 "error:" app/build/reports/ 2>/dev/null | head -n 100
+            exit 1
+          }
       - name: Build installable APK
         run: ./gradlew :app:assembleRelease --stacktrace
       - name: Package APK

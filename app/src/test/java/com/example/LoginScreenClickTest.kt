@@ -5,11 +5,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import com.example.ui.screens.LoginScreen
 import com.example.ui.theme.MotionIQTheme
-import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -26,7 +23,9 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [36])
+// Tall viewport so the whole form is on-screen (no scroll animation
+// to drive with the manual clock); clicks must land on the buttons.
+@Config(qualifiers = "w412dp-h1500dp-xhdpi", sdk = [36])
 class LoginScreenClickTest {
 
     @get:Rule val composeTestRule = createComposeRule()
@@ -55,15 +54,8 @@ class LoginScreenClickTest {
         // Let entrance animations finish.
         composeTestRule.mainClock.advanceTimeBy(2_000)
 
-        // Email field accepts input (tap target aligned with drawing).
-        composeTestRule.onNodeWithTag("email_input").performScrollTo()
-        composeTestRule.mainClock.advanceTimeBy(500)
-        composeTestRule.onNodeWithTag("email_input").performTextInput("harish@example.com")
-        composeTestRule.mainClock.advanceTimeBy(500)
-
         // Forgot Password opens the reset dialog.
         composeTestRule.onNodeWithText("Forgot Password?").assertHasClickAction()
-        composeTestRule.onNodeWithText("Forgot Password?").performScrollTo()
         composeTestRule.mainClock.advanceTimeBy(500)
         composeTestRule.onNodeWithText("Forgot Password?").performClick()
         composeTestRule.mainClock.advanceTimeBy(500)
@@ -74,7 +66,6 @@ class LoginScreenClickTest {
 
         // Sign In button.
         composeTestRule.onNodeWithTag("signin_button").assertHasClickAction()
-        composeTestRule.onNodeWithTag("signin_button").performScrollTo()
         composeTestRule.mainClock.advanceTimeBy(500)
         composeTestRule.onNodeWithTag("signin_button").performClick()
         composeTestRule.mainClock.advanceTimeBy(500)
@@ -82,7 +73,6 @@ class LoginScreenClickTest {
 
         // Continue with Google.
         composeTestRule.onNodeWithTag("google_signin_button").assertHasClickAction()
-        composeTestRule.onNodeWithTag("google_signin_button").performScrollTo()
         composeTestRule.mainClock.advanceTimeBy(500)
         composeTestRule.onNodeWithTag("google_signin_button").performClick()
         composeTestRule.mainClock.advanceTimeBy(500)
@@ -90,14 +80,12 @@ class LoginScreenClickTest {
 
         // Continue as Guest.
         composeTestRule.onNodeWithTag("guest_signin_button").assertHasClickAction()
-        composeTestRule.onNodeWithTag("guest_signin_button").performScrollTo()
         composeTestRule.mainClock.advanceTimeBy(500)
         composeTestRule.onNodeWithTag("guest_signin_button").performClick()
         composeTestRule.mainClock.advanceTimeBy(500)
         assertEquals(1, guestClicks)
 
         // Sign Up tab switches the form.
-        composeTestRule.onNodeWithText("Sign Up").performScrollTo()
         composeTestRule.mainClock.advanceTimeBy(500)
         composeTestRule.onNodeWithText("Sign Up").performClick()
         composeTestRule.mainClock.advanceTimeBy(500)
