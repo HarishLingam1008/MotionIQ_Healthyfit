@@ -35,6 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -91,7 +94,21 @@ fun ProgressRing(
         label = "pulseGlow"
     )
 
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+    val trackColor = Color.White.copy(alpha = 0.45f)
+    val orbitSpin by infiniteTransition.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(14000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ), label = "orbitSpin"
+    )
+    val ringTilt by infiniteTransition.animateFloat(
+        initialValue = -4f, targetValue = 4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ), label = "ringTilt"
+    )
     val primaryCyan = CyberPrimaryCyan
     val secondaryViolet = CyberSecondaryViolet
     val accentMint = CyberAccentMint
@@ -103,20 +120,34 @@ fun ProgressRing(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
+            .graphicsLayer {
+                rotationX = ringTilt
+                rotationY = -ringTilt * 0.7f
+                cameraDistance = 16f * density
+            }
             .testTag("progress_ring")
             .testTag("step_circular_progress_indicator")
     ) {
-        // Outer Ambient Glass Halo Circle
+        // Pulsing coloured glow halo behind the ring
         Box(
             modifier = Modifier
-                .size(size - 6.dp)
+                .size(size - 2.dp)
+                .shadow(
+                    elevation = (26 * glowPulse).dp,
+                    shape = CircleShape,
+                    clip = false,
+                    ambientColor = (if (isGoalAchieved) accentMint else secondaryViolet).copy(alpha = 0.8f),
+                    spotColor = (if (isGoalAchieved) accentMint else primaryCyan).copy(alpha = 0.9f)
+                )
                 .clip(CircleShape)
                 .background(
-                    if (isGoalAchieved) {
-                        accentMint.copy(alpha = 0.06f * glowPulse)
-                    } else {
-                        primaryCyan.copy(alpha = 0.04f)
-                    }
+                    Brush.radialGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.92f),
+                            primaryCyan.copy(alpha = 0.20f),
+                            secondaryViolet.copy(alpha = 0.28f)
+                        )
+                    )
                 )
         )
 
@@ -125,6 +156,17 @@ fun ProgressRing(
             val strokePx = strokeWidth.toPx()
             val arcSize = Size(this.size.width - strokePx, this.size.height - strokePx)
             val topLeft = Offset(strokePx / 2f, strokePx / 2f)
+
+            // Rotating dashed orbit ring outside the progress ring
+            drawCircle(
+                brush = Brush.sweepGradient(listOf(primaryCyan, secondaryViolet, accentMint, primaryCyan)),
+                radius = (this.size.width / 2f) - 4f,
+                style = Stroke(
+                    width = 3f,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 18f), orbitSpin)
+                ),
+                alpha = 0.75f
+            )
 
             // 1. Full 360-degree Background Track
             drawArc(
@@ -153,6 +195,17 @@ fun ProgressRing(
                     center = Offset(this.size.width / 2f, this.size.height / 2f)
                 )
 
+                // Soft wide glow under the progress arc
+                drawArc(
+                    brush = progressBrush,
+                    startAngle = -90f,
+                    sweepAngle = sweepAngle,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx * 1.9f, cap = StrokeCap.Round),
+                    alpha = 0.28f * glowPulse
+                )
                 drawArc(
                     brush = progressBrush,
                     startAngle = -90f,

@@ -84,6 +84,12 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
     private val _hasPermission = MutableStateFlow(true)
     val hasPermission: StateFlow<Boolean> = _hasPermission.asStateFlow()
 
+    private val _lastStepAtMs = MutableStateFlow(0L)
+    val lastStepAtMs: StateFlow<Long> = _lastStepAtMs.asStateFlow()
+
+    private val _countingActive = MutableStateFlow(false)
+    val countingActive: StateFlow<Boolean> = _countingActive.asStateFlow()
+
     private val _movementState = MutableStateFlow(MovementState.STATIONARY)
     val movementState: StateFlow<MovementState> = _movementState.asStateFlow()
 
@@ -192,10 +198,13 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
             return
         }
 
+        _countingActive.value = isListening && _hasPermission.value &&
+            (stepCounterSensor != null || stepDetectorSensor != null || accelerometerSensor != null)
         _sensorStatus.value = when {
-            stepCounterSensor != null -> "Hardware Step Counter Active"
-            stepDetectorSensor != null -> "Hardware Step Detector Active"
-            accelerometerSensor != null -> "Motion Step Tracking Active"
+            stepCounterSensor != null && stepDetectorSensor != null -> "Counting active"
+            stepCounterSensor != null -> "Counting active"
+            stepDetectorSensor != null -> "Counting active"
+            accelerometerSensor != null -> "Counting active (motion sensor)"
             else -> "Step sensor unavailable on this device"
         }
     }
@@ -217,29 +226,41 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
         checkDateRollover()
         _isTracking.value = true
 
-        // 1. Register Authoritative Hardware Step Sensors
-        // maxReportLatencyUs = 0 disables sensor batching so steps are not
-        // delayed/coalesced while the screen is off.
-        if (stepCounterSensor != null) {
-            sensorManager.registerListener(this, stepCounterSensor, SensorManager.SENSOR_DELAY_NORMAL, 0)
-        } else if (stepDetectorSensor != null) {
-            sensorManager.registerListener(this, stepDetectorSensor, SensorManager.SENSOR_DELAY_NORMAL, 0)
+        // 1. Register BOTH hardware step sensors at the fastest rate with no
+        // batching latency. TYPE_STEP_COUNTER alone can lag many seconds on
+        // some phones (steps appear in chunks / look stuck while walking);
+        // TYPE_STEP_DETECTOR fires per step instantly. The engine keeps
+        // todaySteps as the max of both, so there is no double counting and
+        // the cumulative counter reconciles any detector misses (e.g. while
+        // the process was dead) on the next counter event.
+        stepCounterSensor?.let {
+            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST, 0)
+        }
+        stepDetectorSensor?.let {
+            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST, 0)
         }
 
-        // 2. Register Multi-Sensor telemetry for activity classification (Walking/Running/Idle)
-        accelerometerSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
-        gyroscopeSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
-        magnetometerSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
-        rotationVectorSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
+        // 2. Accelerometer only, for activity classification. Gyro/magnetometer/
+        // rotation-vector at UI rate just burned battery and invited OEM
+        // throttling; they never contributed to the step count.
+        accelerometerSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
 
         isListening = true
         updateSensorStatus()
         Log.i(TAG, "Step sensor listeners registered. Status: ${_sensorStatus.value}")
     }
 
+    /** Ask the sensor hub to deliver any batched step events right now. */
+    fun flushSensors() {
+        if (isListening) {
+            try { sensorManager.flush(this) } catch (_: Exception) {}
+        }
+    }
+
     fun stopListening() {
         if (!isListening) return
         _isTracking.value = false
+        _countingActive.value = false
         sensorManager.unregisterListener(this)
         isListening = false
         manualOverrideState = null
@@ -287,19 +308,21 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
                 Log.d(TAG, "SENSOR_EVENT [TYPE_STEP_COUNTER] -> rawVal=$rawVal, prevVal=$prevVal, delta=$delta, todaySteps=${stepEngine.todaySteps}, updated=$stepUpdated")
                 if (stepUpdated) {
                     _liveSteps.value = stepEngine.todaySteps
+                    _lastStepAtMs.value = now
                     persistBaseline()
                     Log.i(TAG, "REAL STEP DETECTED (Step Counter): ${stepEngine.todaySteps} (+${stepEngine.todaySteps - prevSteps})")
                 }
             }
 
             Sensor.TYPE_STEP_DETECTOR -> {
-                // Secondary hardware fallback ONLY if TYPE_STEP_COUNTER is absent
-                if (stepCounterSensor == null) {
+                // Instant per-step feedback alongside the cumulative counter.
+                run {
                     val prevSteps = stepEngine.todaySteps
                     val stepUpdated = stepEngine.processHardwareStepDetector(now)
                     Log.d(TAG, "SENSOR_EVENT [TYPE_STEP_DETECTOR] -> delta=+1, todaySteps=${stepEngine.todaySteps}, updated=$stepUpdated")
                     if (stepUpdated) {
                         _liveSteps.value = stepEngine.todaySteps
+                        _lastStepAtMs.value = now
                         persistBaseline()
                         Log.i(TAG, "REAL STEP DETECTED (Step Detector): ${stepEngine.todaySteps} (+${stepEngine.todaySteps - prevSteps})")
                     }
@@ -325,6 +348,7 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
                 if (stepCounterSensor == null && stepDetectorSensor == null) {
                     if (stepEngine.processAccelerometer(ax, ay, az, now)) {
                         _liveSteps.value = stepEngine.todaySteps
+                        _lastStepAtMs.value = now
                         persistBaseline()
                     }
                 }

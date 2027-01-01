@@ -27,7 +27,7 @@ class StepDetectionEngine {
 
     companion object {
         private const val TAG = "MotionIQ_StepEngine"
-        const val MIN_STEP_INTERVAL_MS = 200L
+        const val MIN_STEP_INTERVAL_MS = 250L
         const val MAX_REASONABLE_SINGLE_DELTA = 50000
 
         private fun safeLog(priority: Int, tag: String, msg: String) {
@@ -199,9 +199,11 @@ class StepDetectionEngine {
         lastStepTimestamp = now
         todaySteps += 1
         totalStepsValidated += 1
-        if (lastRawSensorValue >= 0f) {
-            lastRawSensorValue += 1f
-        }
+        // NOTE: do not touch lastRawSensorValue here. When a step counter is
+        // also present it stays authoritative: todaySteps only ever moves
+        // up (max of detector-provisional and counter-calculated), so the
+        // detector gives instant feedback and the counter reconciles later
+        // without double counting.
         safeLog(Log.INFO, TAG, "[STEP_DETECTOR] Hardware step detected (+1). todaySteps=$todaySteps")
         return true
     }
@@ -243,17 +245,16 @@ class StepDetectionEngine {
         val magnitude = kotlin.math.sqrt(ax * ax + ay * ay + az * az)
         gravityEstimate = gravityEstimate * 0.9f + magnitude * 0.1f
         val dynamic = magnitude - gravityEstimate
-        if (!accelAboveThreshold && dynamic > 1.8f) {
+        if (!accelAboveThreshold && dynamic > 1.2f) {
             accelAboveThreshold = true
-            if (now - lastAccelPeakMs >= 280L && lastAccelPeakMs != 0L) {
+            if (now - lastAccelPeakMs >= 280L) {
                 lastAccelPeakMs = now
                 todaySteps += 1
                 totalStepsValidated += 1
                 lastStepTimestamp = now
                 return true
             }
-            if (lastAccelPeakMs == 0L) lastAccelPeakMs = now
-        } else if (accelAboveThreshold && dynamic < 0.4f) {
+        } else if (accelAboveThreshold && dynamic < 0.3f) {
             accelAboveThreshold = false
         }
         return false
@@ -267,7 +268,10 @@ class StepDetectionEngine {
         // switch double-counted steps.
         if (dbSyncDoneForDate == currentDateStr) return
         dbSyncDoneForDate = currentDateStr
-        if (sensorBaseline >= 0f && todaySteps > 0) return
+        // Only recover from DB when sensor prefs were truly lost (no baseline).
+        // If a baseline exists the hardware delta already accounts for today;
+        // adding DB steps on top double-counts.
+        if (sensorBaseline >= 0f) return
         if (steps > todaySteps) {
             val diff = steps - todaySteps
             baseOffsetSteps += diff

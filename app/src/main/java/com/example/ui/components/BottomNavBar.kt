@@ -86,7 +86,7 @@ fun BottomNavBar(
                     )
 
                     val tintColor by animateColorAsState(
-                        targetValue = if (selected) SoftSecondary else SoftOnSurfaceVariant,
+                        targetValue = if (selected) Color.White else SoftOnSurfaceVariant,
                         label = "navIconTint"
                     )
 
@@ -114,9 +114,16 @@ fun BottomNavBar(
                             if (pillAlpha > 0f) {
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(40.dp)
                                         .clip(CircleShape)
-                                        .background(CyberPrimaryCyan.copy(alpha = pillAlpha))
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(
+                                                    CyberPrimaryCyan.copy(alpha = pillAlpha * 2.2f),
+                                                    CyberSecondaryViolet.copy(alpha = pillAlpha * 2.2f)
+                                                )
+                                            )
+                                        )
                                 )
                             }
                             screen.icon?.let { iconVector ->

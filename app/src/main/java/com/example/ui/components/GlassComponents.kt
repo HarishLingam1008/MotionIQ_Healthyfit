@@ -46,6 +46,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.core.rememberInfiniteTransition
+import kotlin.math.sin
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -80,26 +85,57 @@ fun GlassCard(
         animationSpec = springAnimationSpec(),
         label = "glassCardScale"
     )
+    // Gentle continuous 3D tilt so every card visibly floats in space.
+    val tiltTransition = rememberInfiniteTransition(label = "glassTilt")
+    val tiltPhase by tiltTransition.animateFloat(
+        initialValue = 0f, targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(7000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ), label = "glassTiltPhase"
+    )
+    val shimmer by tiltTransition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(4200, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ), label = "glassShimmer"
+    )
 
     val borderGradient = Brush.linearGradient(
         colors = listOf(
-            SoftBorderHighlight.copy(alpha = 0.50f),
-            Color.White.copy(alpha = 0.90f),
-            SoftBorder
+            Color.White.copy(alpha = 0.95f),
+            glowColor.copy(alpha = 0.35f + 0.45f * shimmer),
+            CyberSecondaryViolet.copy(alpha = 0.55f),
+            Color.White.copy(alpha = 0.7f)
         )
     )
 
+    // Translucent frosted glass tinted by the glow colour: the animated
+    // aurora behind shows through, giving real depth.
     val backgroundGradient = Brush.linearGradient(
         colors = listOf(
-            Color(0xFFFFFFFF),
-            Color(0xE6EAF6FF),
-            Color(0xFFF3EFFF),
-            Color(0xFFE6FFF6)
+            Color.White.copy(alpha = 0.82f),
+            glowColor.copy(alpha = 0.16f),
+            Color.White.copy(alpha = 0.55f),
+            CyberSecondaryViolet.copy(alpha = 0.12f)
         )
     )
 
     Card(
         modifier = modifier
+            .graphicsLayer {
+                rotationX = sin(tiltPhase) * 1.6f
+                rotationY = sin(tiltPhase + 1.3f) * 1.6f
+                cameraDistance = 18f * density
+            }
+            .shadow(
+                elevation = 18.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = glowColor.copy(alpha = 0.55f),
+                spotColor = glowColor.copy(alpha = 0.75f)
+            )
             .scale(scale)
             .then(
                 if (onClick != null) {
@@ -113,15 +149,55 @@ fun GlassCard(
             .testTag(testTag),
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        border = BorderStroke(1.dp, borderGradient),
-        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp, pressedElevation = 4.dp)
+        border = BorderStroke(1.5.dp, borderGradient),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp, pressedElevation = 0.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(backgroundGradient)
-                .padding(1.dp),
+                .background(backgroundGradient),
             content = content
+        )
+    }
+}
+
+/**
+ * Bobbing floating glass chip used around the hero step ring.
+ */
+@Composable
+fun FloatingChip(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    phaseOffset: Float = 0f
+) {
+    val transition = rememberInfiniteTransition(label = "chipBob")
+    val phase by transition.animateFloat(
+        initialValue = 0f, targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(3200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ), label = "chipPhase"
+    )
+    val bob = sin(phase + phaseOffset) * 7f
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White.copy(alpha = 0.78f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.6f)),
+        shadowElevation = 10.dp,
+        modifier = modifier
+            .offset(y = bob.dp)
+            .graphicsLayer {
+                rotationZ = sin(phase + phaseOffset) * 3f
+                rotationX = sin(phase + phaseOffset + 0.8f) * 8f
+                cameraDistance = 14f * density
+            }
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+            color = color
         )
     }
 }
@@ -369,40 +445,92 @@ private fun springAnimationSpec() = androidx.compose.animation.core.spring<Float
  */
 @Composable
 fun AuroraBackground(modifier: Modifier = Modifier) {
-    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "aurora")
+    val transition = rememberInfiniteTransition(label = "aurora")
     val drift by transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(9000, easing = LinearEasing),
+            animation = tween(8000, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ), label = "auroraDrift"
     )
+    val spin by transition.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(36000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ), label = "auroraSpin"
+    )
     Canvas(modifier = modifier.fillMaxSize()) {
+        // Rich sky gradient (not washed-out white) so the 3D scene reads
+        // immediately at first glance.
         drawRect(
             brush = Brush.verticalGradient(
-                listOf(Color(0xFFDFF3FF), Color(0xFFF1EFFF), Color(0xFFE4FFF3))
+                listOf(Color(0xFFBFE3FF), Color(0xFFD9CCFF), Color(0xFFBFF5E2), Color(0xFFFFE3C2))
             )
         )
         val w = size.width; val h = size.height
+        // Large saturated parallax orbs, two depth layers moving opposite.
         drawCircle(
-            brush = Brush.radialGradient(listOf(Color(0x5500B4FF), Color.Transparent)),
-            radius = w * 0.75f,
-            center = Offset(w * (0.15f + 0.25f * drift), h * 0.12f)
+            brush = Brush.radialGradient(listOf(Color(0xCC00B4FF), Color(0x3300B4FF), Color.Transparent)),
+            radius = w * 0.85f,
+            center = Offset(w * (0.05f + 0.35f * drift), h * 0.08f)
         )
         drawCircle(
-            brush = Brush.radialGradient(listOf(Color(0x557C3AED), Color.Transparent)),
+            brush = Brush.radialGradient(listOf(Color(0xCC7C3AED), Color(0x337C3AED), Color.Transparent)),
+            radius = w * 0.95f,
+            center = Offset(w * (1.05f - 0.35f * drift), h * 0.34f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(listOf(Color(0xBB00D9A5), Color.Transparent)),
             radius = w * 0.8f,
-            center = Offset(w * (0.95f - 0.25f * drift), h * 0.38f)
+            center = Offset(w * (0.1f + 0.3f * drift), h * 0.92f)
         )
         drawCircle(
-            brush = Brush.radialGradient(listOf(Color(0x5500D9A5), Color.Transparent)),
-            radius = w * 0.7f,
-            center = Offset(w * (0.25f + 0.2f * drift), h * 0.88f)
+            brush = Brush.radialGradient(listOf(Color(0xAAFF9F1C), Color.Transparent)),
+            radius = w * 0.65f,
+            center = Offset(w * (1.0f - 0.25f * drift), h * 0.8f)
         )
         drawCircle(
-            brush = Brush.radialGradient(listOf(Color(0x44FF9F1C), Color.Transparent)),
-            radius = w * 0.55f,
-            center = Offset(w * (0.9f - 0.15f * drift), h * 0.78f)
+            brush = Brush.radialGradient(listOf(Color(0x99FF4D7E), Color.Transparent)),
+            radius = w * 0.5f,
+            center = Offset(w * (0.55f - 0.2f * drift), h * 0.58f)
         )
+        // Glossy 3D spheres with a specular highlight.
+        listOf(
+            Triple(w * (0.82f - 0.1f * drift), h * 0.16f, w * 0.11f) to Color(0xFF7C3AED),
+            Triple(w * (0.14f + 0.08f * drift), h * 0.46f, w * 0.08f) to Color(0xFF00B4FF),
+            Triple(w * (0.88f - 0.06f * drift), h * 0.66f, w * 0.07f) to Color(0xFF00D9A5)
+        ).forEach { (pos, color) ->
+            val (cx, cy, r) = pos
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color.White.copy(alpha = 0.95f), color.copy(alpha = 0.85f), color.copy(alpha = 0.25f)),
+                    center = Offset(cx - r * 0.35f, cy - r * 0.35f), radius = r * 1.4f
+                ),
+                radius = r, center = Offset(cx, cy)
+            )
+            drawCircle(Color.White.copy(alpha = 0.9f), radius = r * 0.18f, center = Offset(cx - r * 0.38f, cy - r * 0.42f))
+        }
+        // Slowly rotating dashed orbit rings.
+        val ringCenter = Offset(w * 0.5f, h * 0.3f)
+        for (i in 0 until 24) {
+            val ang = Math.toRadians((spin + i * 15f).toDouble())
+            val rr = w * 0.46f
+            drawCircle(
+                color = Color.White.copy(alpha = 0.5f),
+                radius = 3.5f,
+                center = Offset(ringCenter.x + (rr * kotlin.math.cos(ang)).toFloat(), ringCenter.y + (rr * 0.55f * kotlin.math.sin(ang)).toFloat())
+            )
+        }
+        // Drifting sparkles.
+        for (i in 0 until 28) {
+            val fx = ((i * 137) % 100) / 100f
+            val fy = (((i * 89) % 100) / 100f + drift * 0.05f) % 1f
+            drawCircle(
+                color = Color.White.copy(alpha = 0.35f + 0.4f * drift),
+                radius = 2f + (i % 3),
+                center = Offset(w * fx, h * fy)
+            )
+        }
     }
 }

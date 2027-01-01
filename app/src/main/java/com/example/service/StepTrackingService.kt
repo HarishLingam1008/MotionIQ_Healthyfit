@@ -34,6 +34,7 @@ class StepTrackingService : Service() {
         const val CHANNEL_ID = "motioniq_tracking_channel"
         const val NOTIFICATION_ID = 1001
 
+        const val ACTION_DAILY = "com.example.action.DAILY_COUNTING"
         const val ACTION_START = "com.example.action.START_TRACKING"
         const val ACTION_PAUSE = "com.example.action.PAUSE_TRACKING"
         const val ACTION_RESUME = "com.example.action.RESUME_TRACKING"
@@ -44,18 +45,47 @@ class StepTrackingService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var updateJob: Job? = null
 
+    // True while a workout session is running; otherwise this service is
+    // the always-on daily pedometer.
+    @Volatile private var sessionMode = false
+
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        acquireWakeLock()
         StepTrackingManager.init(applicationContext)
+        StepTrackingManager.getSensorManager(applicationContext).startListening()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // User swiped the app away (Realme UI kills aggressively): ask
+        // Android to restart daily counting.
+        try {
+            val restart = Intent(applicationContext, StepTrackingService::class.java).apply {
+                action = ACTION_DAILY
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                applicationContext.startForegroundService(restart)
+            } else {
+                applicationContext.startService(restart)
+            }
+        } catch (_: Exception) {}
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: ACTION_START
 
         when (action) {
+            ACTION_DAILY -> {
+                if (!StepTrackingManager.isTracking.value) sessionMode = false
+                StepTrackingManager.getSensorManager(applicationContext).apply {
+                    checkPermission(); checkDateRollover(); startListening(); flushSensors()
+                }
+                startForegroundWithNotification()
+                startUpdateLoop()
+            }
             ACTION_START -> {
+                sessionMode = true
                 startForegroundWithNotification()
                 startUpdateLoop()
             }
@@ -118,8 +148,17 @@ class StepTrackingService : Service() {
         lastNotificationTime = System.currentTimeMillis()
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val serviceTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            startForeground(NOTIFICATION_ID, notification, serviceTypes)
+            // Health type only: including location makes startForeground
+            // throw on Android 14+ when location permission is not granted,
+            // which silently killed step counting.
+            try {
+                startForeground(
+                    NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+                )
+            } catch (e: Exception) {
+                startForeground(NOTIFICATION_ID, notification)
+            }
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
@@ -128,8 +167,14 @@ class StepTrackingService : Service() {
     private fun startUpdateLoop() {
         updateJob?.cancel()
         updateJob = serviceScope.launch {
-            while (StepTrackingManager.isTracking.value) {
+            var ticks = 0
+            while (true) {
                 delay(2000L)
+                ticks++
+                if (ticks % 15 == 0) {
+                    // Midnight rollover while the app UI is closed.
+                    StepTrackingManager.getSensorManager(applicationContext).checkDateRollover()
+                }
                 updateNotification()
             }
         }
@@ -185,15 +230,20 @@ class StepTrackingService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val dailyMode = !sessionMode && !StepTrackingManager.isTracking.value
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("🚶 MotionIQ Tracking")
-            .setContentText(contentText)
+            .setContentTitle(if (dailyMode) "🚶 MotionIQ • Counting your steps" else "🚶 MotionIQ Tracking")
+            .setContentText(
+                if (dailyMode) "Today: %,d steps • tap to open".format(steps) else contentText
+            )
             .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+        if (dailyMode) return builder.build()
 
         // Actions: Pause / Resume / Stop
         if (isPaused) {
@@ -301,8 +351,11 @@ class StepTrackingService : Service() {
                 e.printStackTrace()
             } finally {
                 releaseWakeLock()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                // Workout ended: keep daily step counting alive.
+                sessionMode = false
+                StepTrackingManager.getSensorManager(applicationContext).startListening()
+                startForegroundWithNotification()
+                startUpdateLoop()
             }
         }
     }

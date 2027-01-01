@@ -244,4 +244,40 @@ class StepSensorUnitTest {
         }
         assertTrue("expected several steps, got $counted", counted >= 8)
     }
+
+    @Test
+    fun test15_HybridDetectorInstantFeedback_CounterReconcilesNoDoubleCount() {
+        val engine = StepDetectionEngine()
+        var now = 1000L
+        engine.initializeBaseline("2026-08-31", "2026-08-31", -1f, 0, -1f, 0)
+        engine.processHardwareStepCounter(10000f, now) // baseline
+        // Walk 10 steps: detector fires instantly per step, counter lags.
+        repeat(10) { now += 400; assertTrue(engine.processHardwareStepDetector(now)) }
+        assertEquals("Detector gives instant visible steps", 10, engine.todaySteps)
+        // Counter catches up in one batched event: must NOT add another 10.
+        engine.processHardwareStepCounter(10010f, now + 500)
+        assertEquals("Counter reconciliation must not double count", 10, engine.todaySteps)
+        // More walking, counter now ahead of detector.
+        engine.processHardwareStepCounter(10025f, now + 5000)
+        assertEquals(25, engine.todaySteps)
+    }
+
+    @Test
+    fun test16_DbSyncWithBaseline_NeverDoubleCounts() {
+        val engine = StepDetectionEngine()
+        engine.initializeBaseline("2026-08-31", "2026-08-31", 10000f, 0, 10000f, 0)
+        engine.syncWithSavedSteps(500)
+        assertEquals("Baseline exists: DB sync must be ignored", 0, engine.todaySteps)
+        engine.processHardwareStepCounter(10100f, 2000L)
+        assertEquals(100, engine.todaySteps)
+    }
+
+    @Test
+    fun test17_RolloverWhileClosed_ThenWalk() {
+        val engine = StepDetectionEngine()
+        engine.initializeBaseline("2026-09-01", "2026-08-31", 8000f, 0, 14500f, 6500)
+        assertEquals(0, engine.todaySteps)
+        engine.processHardwareStepCounter(14620f, 1000L)
+        assertEquals(120, engine.todaySteps)
+    }
 }

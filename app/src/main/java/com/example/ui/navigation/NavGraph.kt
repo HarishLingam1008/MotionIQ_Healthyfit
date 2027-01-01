@@ -4,6 +4,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -140,10 +143,18 @@ fun NavGraph(
             navController = navController,
             startDestination = Screen.Home.route,
             modifier = Modifier.padding(innerPadding),
-            enterTransition = { fadeIn() + scaleIn(initialScale = 0.94f) },
-            exitTransition = { fadeOut() + scaleOut(targetScale = 1.04f) },
-            popEnterTransition = { fadeIn() + scaleIn(initialScale = 1.04f) },
-            popExitTransition = { fadeOut() + scaleOut(targetScale = 0.94f) }
+            enterTransition = {
+                slideInHorizontally(tween(380)) { it / 3 } + fadeIn(tween(380)) + scaleIn(tween(380), initialScale = 0.92f)
+            },
+            exitTransition = {
+                slideOutHorizontally(tween(380)) { -it / 4 } + fadeOut(tween(380)) + scaleOut(tween(380), targetScale = 1.05f)
+            },
+            popEnterTransition = {
+                slideInHorizontally(tween(380)) { -it / 3 } + fadeIn(tween(380)) + scaleIn(tween(380), initialScale = 1.05f)
+            },
+            popExitTransition = {
+                slideOutHorizontally(tween(380)) { it / 4 } + fadeOut(tween(380)) + scaleOut(tween(380), targetScale = 0.92f)
+            }
         ) {
                 composable(Screen.Home.route) {
                     HomeDashboardScreen(

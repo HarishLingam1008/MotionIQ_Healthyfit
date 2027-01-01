@@ -167,15 +167,7 @@ fun FitnessTwinScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        SoftBackground,
-                        Color(0xFFEEF5FD),
-                        SoftBackground
-                    )
-                )
-            )
+
             .testTag("fitness_twin_screen")
     ) {
         LazyColumn(

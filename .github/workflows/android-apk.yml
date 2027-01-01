@@ -52,8 +52,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.1.1 >/dev/null 2>&1; then
-            gh release upload v1.1.1 MotionIQ.apk MotionIQ-arm64.apk --clobber
+          if gh release view v1.2.0 >/dev/null 2>&1; then
+            gh release upload v1.2.0 MotionIQ.apk MotionIQ-arm64.apk --clobber
           else
-            gh release create v1.1.1 MotionIQ.apk MotionIQ-arm64.apk --title "MotionIQ v1.1.1" --notes "Installable MotionIQ Android APK (minified release). MotionIQ.apk is universal for all phones; MotionIQ-arm64.apk is smaller for modern 64-bit phones. Download MotionIQ.apk on your phone, open it, and allow install from your browser if Android asks."
+            gh release create v1.2.0 MotionIQ.apk MotionIQ-arm64.apk --title "MotionIQ v1.2.0" --notes "MotionIQ v1.2.0: always-on step counting (foreground service, instant per-step detection + cumulative counter reconciliation, permission and battery guidance) and a vivid animated 3D glass theme. MotionIQ.apk is universal for all phones; MotionIQ-arm64.apk is smaller for modern 64-bit phones. After installing, allow Physical Activity + notifications, and allow background counting when prompted."
           fi

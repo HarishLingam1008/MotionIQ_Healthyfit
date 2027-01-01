@@ -38,14 +38,35 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
+    private var locationStageRequested = false
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { _ ->
-        // Re-register step sensor now that ACTIVITY_RECOGNITION may be granted.
+        // Re-register step sensor now that ACTIVITY_RECOGNITION may be granted,
+        // and start always-on daily counting.
         com.example.data.sensor.StepTrackingManager.getSensorManager(this).apply {
             checkPermission()
             startListening()
+            flushSensors()
         }
+        com.example.data.sensor.StepTrackingManager.ensureDailyCountingService(this)
+        // Location is asked separately, after the step permissions, so a
+        // location denial can never block/confuse step counting setup.
+        if (!locationStageRequested) {
+            locationStageRequested = true
+            requestLocationPermissions()
+        }
+    }
+
+    private fun requestLocationPermissions() {
+        val missing = listOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ).filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -297,14 +318,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestPedometerPermissions() {
+        // Step permissions first, on their own: activity recognition +
+        // notifications (for the counting foreground service).
         val permissionsToRequest = mutableListOf<String>()
-
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            permissionsToRequest.add(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            permissionsToRequest.add(Manifest.permission.ACCESS_COARSE_LOCATION)
-        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
@@ -320,6 +336,10 @@ class MainActivity : ComponentActivity() {
 
         if (permissionsToRequest.isNotEmpty()) {
             permissionLauncher.launch(permissionsToRequest.toTypedArray())
+        } else {
+            locationStageRequested = true
+            requestLocationPermissions()
+            com.example.data.sensor.StepTrackingManager.ensureDailyCountingService(this)
         }
     }
 
@@ -329,6 +349,8 @@ class MainActivity : ComponentActivity() {
             checkPermission()
             checkDateRollover()
             startListening()
+            flushSensors()
         }
+        com.example.data.sensor.StepTrackingManager.ensureDailyCountingService(this)
     }
 }

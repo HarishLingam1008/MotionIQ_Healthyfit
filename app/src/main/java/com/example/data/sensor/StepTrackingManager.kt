@@ -3,7 +3,11 @@ package com.example.data.sensor
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
+import androidx.core.content.ContextCompat
 import com.example.service.StepTrackingService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +87,36 @@ object StepTrackingManager {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Start the always-on daily pedometer foreground service. Without it,
+     * aggressive OEM battery managers (Realme UI etc.) kill the process when
+     * the app is closed / screen off and steps stop being recorded live.
+     * Safe to call repeatedly; no-op without ACTIVITY_RECOGNITION permission.
+     */
+    fun ensureDailyCountingService(context: Context) {
+        init(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(
+                appContext, Manifest.permission.ACTIVITY_RECOGNITION
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.i("MotionIQ_Steps", "Daily service not started: activity permission not granted")
+            return
+        }
+        try {
+            val intent = Intent(appContext, StepTrackingService::class.java).apply {
+                action = StepTrackingService.ACTION_DAILY
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                appContext.startForegroundService(intent)
+            } else {
+                appContext.startService(intent)
+            }
+        } catch (e: Exception) {
+            Log.w("MotionIQ_Steps", "Could not start daily step service: ${e.message}")
         }
     }
 

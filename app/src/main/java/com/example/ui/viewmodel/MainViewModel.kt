@@ -575,7 +575,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopTracking() {
-        StepTrackingManager.getSensorManager(getApplication()).stopListening()
+        // Daily step counting is always-on; stopping a workout view must
+        // never unregister the pedometer sensors.
+        StepTrackingManager.getSensorManager(getApplication()).startListening()
+        StepTrackingManager.ensureDailyCountingService(getApplication())
     }
 
     fun setManualActivityOverride(type: String?) {

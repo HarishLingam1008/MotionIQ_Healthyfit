@@ -48,7 +48,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.Manifest
+import android.os.Build
+import com.example.data.sensor.StepTrackingManager
+import com.example.util.BatteryOptimizationUtils
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +76,7 @@ import com.example.ui.components.AnimatedCountUpText
 import com.example.ui.components.AnimatedHealthScoreRing
 import com.example.ui.components.ConfettiOverlay
 import com.example.ui.components.FuturisticButton
+import com.example.ui.components.FloatingChip
 import com.example.ui.components.GlassCard
 import com.example.ui.components.LottieCelebrationEffect
 import com.example.ui.components.MetricCard
@@ -133,18 +147,10 @@ fun HomeDashboardScreen(
     var showConfetti by remember(currentSteps >= targetSteps) { mutableStateOf(currentSteps >= targetSteps) }
     var triggerManualCelebration by remember { mutableStateOf(false) }
 
+    // Transparent: the animated 3D aurora scene behind (NavGraph) must show.
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        SoftBackground,
-                        Color(0xFFEFF4FA),
-                        SoftBackground
-                    )
-                )
-            )
             .testTag("home_dashboard_screen")
     ) {
         Column(
@@ -223,37 +229,133 @@ fun HomeDashboardScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Physical Activity Permission / Sensor Alert Notice
-            if (sensorStatus.contains("permission", ignoreCase = true) || sensorStatus.contains("not available", ignoreCase = true)) {
-                val isPermission = sensorStatus.contains("permission", ignoreCase = true)
-                GlassCard(
-                    glowColor = if (isPermission) CyberPinkGlow else CyberSecondaryViolet,
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 14.dp)
+            // Live counting status + permission / battery actions
+            run {
+                val context = LocalContext.current
+                val sensorManager = remember { StepTrackingManager.getSensorManager(context) }
+                val hasPermission by sensorManager.hasPermission.collectAsStateWithLifecycle()
+                val countingActive by sensorManager.countingActive.collectAsStateWithLifecycle()
+                val lastStepAt by sensorManager.lastStepAtMs.collectAsStateWithLifecycle()
+                var batteryOk by remember {
+                    mutableStateOf(BatteryOptimizationUtils.isIgnoringBatteryOptimizations(context))
+                }
+                val lifecycleOwner = LocalLifecycleOwner.current
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            sensorManager.checkPermission()
+                            batteryOk = BatteryOptimizationUtils.isIgnoringBatteryOptimizations(context)
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
+                val permissionLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestMultiplePermissions()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (isPermission) Icons.AutoMirrored.Filled.DirectionsWalk else Icons.Default.Info,
-                            contentDescription = "Sensor Alert",
-                            tint = if (isPermission) CyberPinkGlow else CyberSecondaryViolet,
-                            modifier = Modifier.size(24.dp)
+                    sensorManager.checkPermission()
+                    sensorManager.startListening()
+                    sensorManager.flushSensors()
+                    StepTrackingManager.ensureDailyCountingService(context)
+                }
+                LaunchedEffect(hasPermission) {
+                    if (hasPermission) StepTrackingManager.ensureDailyCountingService(context)
+                }
+
+                // Counting status chip (always visible)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color.White.copy(alpha = 0.75f))
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .testTag("counting_status_chip"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(if (countingActive) CyberAccentMint else CyberPinkGlow)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = when {
+                            !hasPermission -> "Steps paused — permission needed"
+                            countingActive -> "Counting active • walk and watch steps rise"
+                            else -> sensorStatus
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = if (countingActive) Color(0xFF047857) else CyberPinkGlow
+                    )
+                    if (lastStepAt > 0L) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "last step just now",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+
+                if (!hasPermission) {
+                    GlassCard(
+                        glowColor = CyberPinkGlow,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = if (isPermission) "Physical Activity Permission Required" else "Step Sensor Notice",
+                                text = "Allow Physical Activity permission",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (isPermission) CyberPinkGlow else CyberSecondaryViolet
+                                color = CyberPinkGlow
                             )
                             Text(
-                                text = sensorStatus,
+                                text = "MotionIQ cannot count your steps without it. Tap below and choose Allow.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            FuturisticButton(
+                                text = "Grant permission",
+                                onClick = {
+                                    val perms = mutableListOf<String>()
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                        perms.add(Manifest.permission.ACTIVITY_RECOGNITION)
+                                    }
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        perms.add(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    if (perms.isNotEmpty()) permissionLauncher.launch(perms.toTypedArray())
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "grant_activity_permission"
+                            )
+                        }
+                    }
+                } else if (!batteryOk) {
+                    GlassCard(
+                        glowColor = CyberAccentOrange,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "Keep counting when app is closed",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = CyberAccentOrange
+                            )
+                            Text(
+                                text = "Allow MotionIQ to run without battery restriction, otherwise your phone may stop step counting in the background.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            FuturisticButton(
+                                text = "Allow background counting",
+                                onClick = { BatteryOptimizationUtils.requestIgnoreBatteryOptimization(context) },
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "allow_battery_background"
                             )
                         }
                     }
@@ -262,24 +364,57 @@ fun HomeDashboardScreen(
 
             // ==================== BENTO GRID ====================
 
-            // 1. Hero Steps Progress Bento Card
+            // 1. Hero Steps Progress Bento Card — deep 3D scene panel
             GlassCard(
-                glowColor = CyberPrimaryCyan,
-                shape = RoundedCornerShape(28.dp),
+                glowColor = CyberSecondaryViolet,
+                shape = RoundedCornerShape(32.dp),
                 testTag = "hero_step_card"
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 22.dp, horizontal = 16.dp),
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color(0xE61E1B4B),
+                                    Color(0xE64C1D95),
+                                    Color(0xE6007EA7)
+                                )
+                            )
+                        )
+                        .padding(vertical = 26.dp, horizontal = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     ProgressRing(
                         progress = progress,
                         currentSteps = currentSteps,
                         targetSteps = targetSteps,
-                        size = 220.dp,
-                        strokeWidth = 18.dp
+                        size = 230.dp,
+                        strokeWidth = 20.dp
+                    )
+                    FloatingChip(
+                        text = "🔥 %.0f kcal".format(calories),
+                        color = CyberAccentOrange,
+                        modifier = Modifier.align(Alignment.TopStart),
+                        phaseOffset = 0f
+                    )
+                    FloatingChip(
+                        text = "📍 " + formatDistance(distanceMeters, isImperial),
+                        color = CyberPrimaryCyan,
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        phaseOffset = 1.6f
+                    )
+                    FloatingChip(
+                        text = "⏱️ $activeMinutes min",
+                        color = CyberAccentMint,
+                        modifier = Modifier.align(Alignment.BottomStart),
+                        phaseOffset = 3.1f
+                    )
+                    FloatingChip(
+                        text = "💧 $waterMl ml",
+                        color = CyberSecondaryViolet,
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                        phaseOffset = 4.7f
                     )
                 }
             }
