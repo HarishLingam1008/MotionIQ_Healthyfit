@@ -157,4 +157,4 @@ The workflow in `.github/workflows/build-android.yml` runs unit tests and builds
 4. Open MotionIQ and allow **Physical activity** permission so steps are counted accurately. Location/notification permissions are optional for workouts/reminders.
 5. Google Sign-In: the APK is signed with the committed debug keystore. Its SHA-1 fingerprint must be added in Firebase Console (Project settings > Your apps > Android `com.aistudio.motioniq.fitapp` > Add fingerprint), then Google Sign-In works. Until then, use **Guest / Offline mode** or email sign-in; the app remains fully usable locally.
 
-Signing SHA-1 (v1.1.0 APK): `65:C3:5D:FA:17:F7:BF:7E:31:82:5C:38:1F:1D:E6:3D:56:9D:5E:D2`
+Signing SHA-1 (v1.1.1 APK): `65:C3:5D:FA:17:F7:BF:7E:31:82:5C:38:1F:1D:E6:3D:56:9D:5E:D2`

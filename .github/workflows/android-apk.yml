@@ -33,10 +33,11 @@ jobs:
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
       - name: Build installable APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: ./gradlew :app:assembleRelease --stacktrace
       - name: Package APK
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk MotionIQ.apk
+          cp app/build/outputs/apk/release/app-release.apk MotionIQ.apk
+          ls -lh app/build/outputs/apk/release/
           ls -lh MotionIQ.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -48,8 +49,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.1.0 >/dev/null 2>&1; then
-            gh release upload v1.1.0 MotionIQ.apk --clobber
+          if gh release view v1.1.1 >/dev/null 2>&1; then
+            gh release upload v1.1.1 MotionIQ.apk --clobber
           else
-            gh release create v1.1.0 MotionIQ.apk --title "MotionIQ v1.1.0" --notes "Installable MotionIQ Android APK. Download MotionIQ.apk on your phone, open it, and allow install from your browser if Android asks."
+            gh release create v1.1.1 MotionIQ.apk --title "MotionIQ v1.1.1" --notes "Small installable MotionIQ Android APK (arm64, minified release). Download MotionIQ.apk on your phone, open it, and allow install from your browser if Android asks."
           fi
