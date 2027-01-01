@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import com.example.ui.screens.LoginScreen
 import com.example.ui.theme.MotionIQTheme
@@ -84,7 +85,9 @@ class LoginScreenClickTest {
 
         // Sign Up tab switches the form.
         composeTestRule.mainClock.advanceTimeBy(500)
-        composeTestRule.onNodeWithTag("signup_tab").clickViaSemantics()
+        // Calm animations (v1.3.3 default) let the composition idle, so a
+        // real click works here; Material Tab ignores semantics OnClick.
+        composeTestRule.onNodeWithTag("signup_tab").performClick()
         composeTestRule.mainClock.advanceTimeBy(2_000)
         composeTestRule.onNodeWithTag("signup_button").assertExists()
         assertTrue(true)
