@@ -48,6 +48,10 @@ jobs:
           cp app/build/outputs/apk/release/app-universal-release.apk MotionIQ.apk
           cp app/build/outputs/apk/release/app-arm64-v8a-release.apk MotionIQ-arm64.apk
           ls -lh MotionIQ.apk MotionIQ-arm64.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs MotionIQ.apk
+          "$APKSIGNER" verify --verbose --print-certs MotionIQ-arm64.apk
+          sha256sum MotionIQ.apk MotionIQ-arm64.apk | tee sha256.txt
       - uses: actions/upload-artifact@v4
         with:
           name: MotionIQ-APK
@@ -60,8 +64,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.3.3 >/dev/null 2>&1; then
-            gh release upload v1.3.3 MotionIQ.apk MotionIQ-arm64.apk --clobber
+          NOTES="MotionIQ v1.3.4 (versionCode 9): fresh verified re-release of v1.3.3 (calm animations by default, rebuilt GPS map, step counting fixes). Both APKs verified with apksigner in CI before publishing. MotionIQ.apk is universal for all phones (recommended); MotionIQ-arm64.apk is smaller for modern 64-bit phones. SHA-256 checksums: $(cat sha256.txt | tr '\n' ' ')"
+          if gh release view v1.3.4 >/dev/null 2>&1; then
+            gh release upload v1.3.4 MotionIQ.apk MotionIQ-arm64.apk --clobber
+            gh release edit v1.3.4 --notes "$NOTES"
           else
-            gh release create v1.3.3 MotionIQ.apk MotionIQ-arm64.apk --title "MotionIQ v1.3.3" --notes "MotionIQ v1.3.3: animations reduced (Calm by default, Full Animations toggle in Settings) while keeping the premium per-screen 3D colours/glass; GPS map rebuilt (sharp retina OpenStreetMap tiles, stable tile caching so GPS updates no longer restart tile loads, loading/error status with tap-to-retry, zoom buttons, accuracy circle, route end marker). MotionIQ.apk is universal for all phones; MotionIQ-arm64.apk is smaller for modern 64-bit phones."
+            gh release create v1.3.4 MotionIQ.apk MotionIQ-arm64.apk --title "MotionIQ v1.3.4" --notes "$NOTES"
           fi
