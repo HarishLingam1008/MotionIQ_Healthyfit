@@ -21,9 +21,6 @@ android {
     versionName = "1.1.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    // Small APK for modern phones (Harish: Narzo 70 5G = arm64-v8a).
-    // Drops x86/x86_64/armeabi-v7a native libs (ML Kit etc.) from the APK.
-    ndk { abiFilters += listOf("arm64-v8a") }
     resourceConfigurations += listOf("en")
     manifestPlaceholders["MAPS_API_KEY"] = "YOUR_GOOGLE_MAPS_API_KEY"
   }
@@ -56,6 +53,15 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
     debug { signingConfig = signingConfigs.getByName("debugConfig") }
+  }
+  // Universal APK for everyone + smaller per-ABI APKs (arm64 for modern phones).
+  splits {
+    abi {
+      isEnable = true
+      reset()
+      include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+      isUniversalApk = true
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

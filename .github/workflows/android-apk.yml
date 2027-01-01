@@ -36,13 +36,16 @@ jobs:
         run: ./gradlew :app:assembleRelease --stacktrace
       - name: Package APK
         run: |
-          cp app/build/outputs/apk/release/app-release.apk MotionIQ.apk
           ls -lh app/build/outputs/apk/release/
-          ls -lh MotionIQ.apk
+          cp app/build/outputs/apk/release/app-universal-release.apk MotionIQ.apk
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk MotionIQ-arm64.apk
+          ls -lh MotionIQ.apk MotionIQ-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
           name: MotionIQ-APK
-          path: MotionIQ.apk
+          path: |
+            MotionIQ.apk
+            MotionIQ-arm64.apk
           retention-days: 30
       - name: Publish GitHub Release with APK
         if: github.ref == 'refs/heads/main'
@@ -50,7 +53,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view v1.1.1 >/dev/null 2>&1; then
-            gh release upload v1.1.1 MotionIQ.apk --clobber
+            gh release upload v1.1.1 MotionIQ.apk MotionIQ-arm64.apk --clobber
           else
-            gh release create v1.1.1 MotionIQ.apk --title "MotionIQ v1.1.1" --notes "Small installable MotionIQ Android APK (arm64, minified release). Download MotionIQ.apk on your phone, open it, and allow install from your browser if Android asks."
+            gh release create v1.1.1 MotionIQ.apk MotionIQ-arm64.apk --title "MotionIQ v1.1.1" --notes "Installable MotionIQ Android APK (minified release). MotionIQ.apk is universal for all phones; MotionIQ-arm64.apk is smaller for modern 64-bit phones. Download MotionIQ.apk on your phone, open it, and allow install from your browser if Android asks."
           fi
