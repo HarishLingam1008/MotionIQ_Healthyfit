@@ -102,11 +102,18 @@ fun GlassCard(
         ), label = "glassShimmer"
     )
 
+    // Per-screen identity (v1.3.0): tilt/entrance/glow follow the scene.
+    val scene = LocalSceneSpec.current
+    val entrance = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        entrance.animateTo(1f, animationSpec = tween(650, easing = FastOutSlowInEasing))
+    }
     val borderGradient = Brush.linearGradient(
         colors = listOf(
             Color.White.copy(alpha = 0.95f),
             glowColor.copy(alpha = 0.35f + 0.45f * shimmer),
-            CyberSecondaryViolet.copy(alpha = 0.55f),
+            scene.primary.copy(alpha = 0.55f),
+            scene.secondary.copy(alpha = 0.55f),
             Color.White.copy(alpha = 0.7f)
         )
     )
@@ -118,15 +125,18 @@ fun GlassCard(
             Color.White.copy(alpha = 0.82f),
             glowColor.copy(alpha = 0.16f),
             Color.White.copy(alpha = 0.55f),
-            CyberSecondaryViolet.copy(alpha = 0.12f)
+            scene.secondary.copy(alpha = 0.14f)
         )
     )
 
     Card(
         modifier = modifier
             .graphicsLayer {
-                rotationX = sin(tiltPhase) * 1.6f
-                rotationY = sin(tiltPhase + 1.3f) * 1.6f
+                val e = entrance.value
+                rotationX = sin(tiltPhase) * scene.tiltX + (1f - e) * scene.entranceRotX
+                rotationY = sin(tiltPhase + 1.3f) * scene.tiltY
+                translationY = (1f - e) * 70f * scene.entranceY
+                alpha = 0.25f + 0.75f * e
                 cameraDistance = 18f * density
             }
             .shadow(
@@ -445,92 +455,5 @@ private fun springAnimationSpec() = androidx.compose.animation.core.spring<Float
  */
 @Composable
 fun AuroraBackground(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "aurora")
-    val drift by transition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(8000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ), label = "auroraDrift"
-    )
-    val spin by transition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(36000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ), label = "auroraSpin"
-    )
-    Canvas(modifier = modifier.fillMaxSize()) {
-        // Rich sky gradient (not washed-out white) so the 3D scene reads
-        // immediately at first glance.
-        drawRect(
-            brush = Brush.verticalGradient(
-                listOf(Color(0xFFBFE3FF), Color(0xFFD9CCFF), Color(0xFFBFF5E2), Color(0xFFFFE3C2))
-            )
-        )
-        val w = size.width; val h = size.height
-        // Large saturated parallax orbs, two depth layers moving opposite.
-        drawCircle(
-            brush = Brush.radialGradient(listOf(Color(0xCC00B4FF), Color(0x3300B4FF), Color.Transparent)),
-            radius = w * 0.85f,
-            center = Offset(w * (0.05f + 0.35f * drift), h * 0.08f)
-        )
-        drawCircle(
-            brush = Brush.radialGradient(listOf(Color(0xCC7C3AED), Color(0x337C3AED), Color.Transparent)),
-            radius = w * 0.95f,
-            center = Offset(w * (1.05f - 0.35f * drift), h * 0.34f)
-        )
-        drawCircle(
-            brush = Brush.radialGradient(listOf(Color(0xBB00D9A5), Color.Transparent)),
-            radius = w * 0.8f,
-            center = Offset(w * (0.1f + 0.3f * drift), h * 0.92f)
-        )
-        drawCircle(
-            brush = Brush.radialGradient(listOf(Color(0xAAFF9F1C), Color.Transparent)),
-            radius = w * 0.65f,
-            center = Offset(w * (1.0f - 0.25f * drift), h * 0.8f)
-        )
-        drawCircle(
-            brush = Brush.radialGradient(listOf(Color(0x99FF4D7E), Color.Transparent)),
-            radius = w * 0.5f,
-            center = Offset(w * (0.55f - 0.2f * drift), h * 0.58f)
-        )
-        // Glossy 3D spheres with a specular highlight.
-        listOf(
-            Triple(w * (0.82f - 0.1f * drift), h * 0.16f, w * 0.11f) to Color(0xFF7C3AED),
-            Triple(w * (0.14f + 0.08f * drift), h * 0.46f, w * 0.08f) to Color(0xFF00B4FF),
-            Triple(w * (0.88f - 0.06f * drift), h * 0.66f, w * 0.07f) to Color(0xFF00D9A5)
-        ).forEach { (pos, color) ->
-            val (cx, cy, r) = pos
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(Color.White.copy(alpha = 0.95f), color.copy(alpha = 0.85f), color.copy(alpha = 0.25f)),
-                    center = Offset(cx - r * 0.35f, cy - r * 0.35f), radius = r * 1.4f
-                ),
-                radius = r, center = Offset(cx, cy)
-            )
-            drawCircle(Color.White.copy(alpha = 0.9f), radius = r * 0.18f, center = Offset(cx - r * 0.38f, cy - r * 0.42f))
-        }
-        // Slowly rotating dashed orbit rings.
-        val ringCenter = Offset(w * 0.5f, h * 0.3f)
-        for (i in 0 until 24) {
-            val ang = Math.toRadians((spin + i * 15f).toDouble())
-            val rr = w * 0.46f
-            drawCircle(
-                color = Color.White.copy(alpha = 0.5f),
-                radius = 3.5f,
-                center = Offset(ringCenter.x + (rr * kotlin.math.cos(ang)).toFloat(), ringCenter.y + (rr * 0.55f * kotlin.math.sin(ang)).toFloat())
-            )
-        }
-        // Drifting sparkles.
-        for (i in 0 until 28) {
-            val fx = ((i * 137) % 100) / 100f
-            val fy = (((i * 89) % 100) / 100f + drift * 0.05f) % 1f
-            drawCircle(
-                color = Color.White.copy(alpha = 0.35f + 0.4f * drift),
-                radius = 2f + (i % 3),
-                center = Offset(w * fx, h * fy)
-            )
-        }
-    }
+    SceneBackground(ScreenScenes.Home, modifier)
 }

@@ -1,17 +1,23 @@
 package com.example.ui.navigation
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
@@ -30,7 +36,9 @@ import com.example.data.model.AchievementEngine
 import com.example.data.model.LevelInfo
 import com.example.data.model.StreakInfo
 import com.example.data.sensor.SensorFusionDiagnostics
-import com.example.ui.components.AuroraBackground
+import com.example.ui.components.LocalSceneSpec
+import com.example.ui.components.SceneBackground
+import com.example.ui.components.ScreenScenes
 import com.example.ui.components.BottomNavBar
 import com.example.ui.screens.AchievementsScreen
 import com.example.ui.screens.ActivityScreen
@@ -52,6 +60,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
 import android.content.Context
+
+
+/** v1.3.0: each destination enters with its own 3D-feel transition. */
+private fun enterFor(route: String): EnterTransition = when (route) {
+    Screen.Home.route -> fadeIn(tween(420)) + scaleIn(tween(420), initialScale = 0.88f) // zoom-orbit in
+    Screen.Activity.route -> slideInHorizontally(tween(340)) { it } + fadeIn(tween(340)) // energy rush from right
+    Screen.Map.route -> slideInVertically(tween(460)) { it / 2 } + fadeIn(tween(460)) + scaleIn(tween(460), initialScale = 0.94f) // route rise
+    Screen.AiCoach.route -> fadeIn(tween(520)) + scaleIn(tween(520), initialScale = 1.12f) // sparkle zoom-out settle
+    Screen.Analytics.route -> slideInVertically(tween(420)) { it } + fadeIn(tween(420)) // bars grow up
+    Screen.Health.route -> slideInHorizontally(tween(440)) { -it / 2 } + fadeIn(tween(440)) + scaleIn(tween(440), initialScale = 0.95f)
+    Screen.CalorieCalculator.route -> slideInHorizontally(tween(440)) { it / 2 } + fadeIn(tween(440)) + scaleIn(tween(440), initialScale = 0.95f)
+    Screen.Goals.route, Screen.Achievements.route -> slideInVertically(tween(480)) { it } + fadeIn(tween(480)) + scaleIn(tween(480), initialScale = 0.9f) // trophy rise
+    Screen.MotionDna.route, Screen.FitnessTwin.route -> fadeIn(tween(500)) + scaleIn(tween(500), initialScale = 0.82f) // helix zoom
+    Screen.Profile.route -> slideInHorizontally(tween(420)) { -it } + fadeIn(tween(420)) // layered slide
+    Screen.Settings.route -> fadeIn(tween(380)) + slideInVertically(tween(380)) { -it / 4 } // calm drop
+    else -> fadeIn(tween(380)) + scaleIn(tween(380), initialScale = 0.92f)
+}
+
+private fun exitFor(route: String): ExitTransition = when (route) {
+    Screen.Activity.route -> slideOutHorizontally(tween(300)) { -it / 2 } + fadeOut(tween(300))
+    Screen.Analytics.route, Screen.Goals.route, Screen.Achievements.route -> slideOutVertically(tween(320)) { it / 3 } + fadeOut(tween(320)) + scaleOut(tween(320), targetScale = 0.94f)
+    Screen.AiCoach.route, Screen.MotionDna.route, Screen.FitnessTwin.route -> fadeOut(tween(340)) + scaleOut(tween(340), targetScale = 1.1f)
+    Screen.Profile.route -> slideOutHorizontally(tween(320)) { it / 2 } + fadeOut(tween(320))
+    Screen.Settings.route -> fadeOut(tween(300)) + slideOutVertically(tween(300)) { -it / 5 }
+    else -> slideOutHorizontally(tween(340)) { -it / 4 } + fadeOut(tween(340)) + scaleOut(tween(340), targetScale = 1.04f)
+}
 
 @Composable
 fun NavGraph(
@@ -118,8 +152,13 @@ fun NavGraph(
     val hideBottomBarRoutes = listOf(Screen.Splash.route, Screen.Settings.route, Screen.Achievements.route, Screen.MotionDna.route)
     val showBottomBar = currentRoute !in hideBottomBarRoutes
 
+    val sceneSpec = ScreenScenes.forRoute(currentRoute)
+    CompositionLocalProvider(LocalSceneSpec provides sceneSpec) {
     Box(modifier = Modifier.fillMaxSize()) {
-    AuroraBackground()
+    // Each screen crossfades into its own animated 3D scene.
+    Crossfade(targetState = sceneSpec, animationSpec = tween(550), label = "sceneCrossfade") { spec ->
+        SceneBackground(spec)
+    }
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         bottomBar = {
@@ -156,7 +195,13 @@ fun NavGraph(
                 slideOutHorizontally(tween(380)) { it / 4 } + fadeOut(tween(380)) + scaleOut(tween(380), targetScale = 0.92f)
             }
         ) {
-                composable(Screen.Home.route) {
+                composable(
+                    route = Screen.Home.route,
+                    enterTransition = { enterFor(Screen.Home.route) },
+                    exitTransition = { exitFor(Screen.Home.route) },
+                    popEnterTransition = { enterFor(Screen.Home.route) },
+                    popExitTransition = { exitFor(Screen.Home.route) }
+                ) {
                     HomeDashboardScreen(
                         todayActivity = todayActivity,
                         userProfile = userProfile,
@@ -177,7 +222,13 @@ fun NavGraph(
                     )
                 }
 
-                composable(Screen.Activity.route) {
+                composable(
+                    route = Screen.Activity.route,
+                    enterTransition = { enterFor(Screen.Activity.route) },
+                    exitTransition = { exitFor(Screen.Activity.route) },
+                    popEnterTransition = { enterFor(Screen.Activity.route) },
+                    popExitTransition = { exitFor(Screen.Activity.route) }
+                ) {
                     ActivityScreen(
                         liveSteps = liveSteps,
                         activityState = activityState,
@@ -206,7 +257,13 @@ fun NavGraph(
                     )
                 }
 
-                composable(Screen.Map.route) {
+                composable(
+                    route = Screen.Map.route,
+                    enterTransition = { enterFor(Screen.Map.route) },
+                    exitTransition = { exitFor(Screen.Map.route) },
+                    popEnterTransition = { enterFor(Screen.Map.route) },
+                    popExitTransition = { exitFor(Screen.Map.route) }
+                ) {
                     MapScreen(
                         userProfile = userProfile,
                         savedRoutes = savedRoutes,
@@ -223,7 +280,13 @@ fun NavGraph(
                     )
                 }
 
-                composable(Screen.AiCoach.route) {
+                composable(
+                    route = Screen.AiCoach.route,
+                    enterTransition = { enterFor(Screen.AiCoach.route) },
+                    exitTransition = { exitFor(Screen.AiCoach.route) },
+                    popEnterTransition = { enterFor(Screen.AiCoach.route) },
+                    popExitTransition = { exitFor(Screen.AiCoach.route) }
+                ) {
                     AiCoachScreen(
                         todayActivity = todayActivity,
                         todayMeals = todayMeals,
@@ -243,7 +306,13 @@ fun NavGraph(
                     )
                 }
 
-                composable(Screen.Analytics.route) {
+                composable(
+                    route = Screen.Analytics.route,
+                    enterTransition = { enterFor(Screen.Analytics.route) },
+                    exitTransition = { exitFor(Screen.Analytics.route) },
+                    popEnterTransition = { enterFor(Screen.Analytics.route) },
+                    popExitTransition = { exitFor(Screen.Analytics.route) }
+                ) {
                     AnalyticsScreen(
                         todayActivity = todayActivity,
                         allActivities = allActivities,
@@ -258,7 +327,13 @@ fun NavGraph(
                     )
                 }
 
-                composable(Screen.Goals.route) {
+                composable(
+                    route = Screen.Goals.route,
+                    enterTransition = { enterFor(Screen.Goals.route) },
+                    exitTransition = { exitFor(Screen.Goals.route) },
+                    popEnterTransition = { enterFor(Screen.Goals.route) },
+                    popExitTransition = { exitFor(Screen.Goals.route) }
+                ) {
                     GoalsScreen(
                         userProfile = userProfile,
                         achievements = achievements,
@@ -268,7 +343,13 @@ fun NavGraph(
                     )
                 }
 
-                composable(Screen.Achievements.route) {
+                composable(
+                    route = Screen.Achievements.route,
+                    enterTransition = { enterFor(Screen.Achievements.route) },
+                    exitTransition = { exitFor(Screen.Achievements.route) },
+                    popEnterTransition = { enterFor(Screen.Achievements.route) },
+                    popExitTransition = { exitFor(Screen.Achievements.route) }
+                ) {
                     AchievementsScreen(
                         achievements = achievements,
                         totalXp = totalXp,
@@ -283,7 +364,13 @@ fun NavGraph(
                     )
                 }
 
-                composable(Screen.Health.route) {
+                composable(
+                    route = Screen.Health.route,
+                    enterTransition = { enterFor(Screen.Health.route) },
+                    exitTransition = { exitFor(Screen.Health.route) },
+                    popEnterTransition = { enterFor(Screen.Health.route) },
+                    popExitTransition = { exitFor(Screen.Health.route) }
+                ) {
                     HealthScreen(
                         userProfile = userProfile,
                         todayActivity = todayActivity,
@@ -302,7 +389,13 @@ fun NavGraph(
                     )
                 }
 
-                composable(Screen.Profile.route) {
+                composable(
+                    route = Screen.Profile.route,
+                    enterTransition = { enterFor(Screen.Profile.route) },
+                    exitTransition = { exitFor(Screen.Profile.route) },
+                    popEnterTransition = { enterFor(Screen.Profile.route) },
+                    popExitTransition = { exitFor(Screen.Profile.route) }
+                ) {
                     ProfileScreen(
                         userProfile = userProfile,
                         allActivities = allActivities,
@@ -315,7 +408,13 @@ fun NavGraph(
                     )
                 }
 
-                composable(Screen.CalorieCalculator.route) {
+                composable(
+                    route = Screen.CalorieCalculator.route,
+                    enterTransition = { enterFor(Screen.CalorieCalculator.route) },
+                    exitTransition = { exitFor(Screen.CalorieCalculator.route) },
+                    popEnterTransition = { enterFor(Screen.CalorieCalculator.route) },
+                    popExitTransition = { exitFor(Screen.CalorieCalculator.route) }
+                ) {
                     CalorieCalculatorScreen(
                         userProfile = userProfile,
                         todayActivity = todayActivity,
@@ -324,7 +423,13 @@ fun NavGraph(
                     )
                 }
 
-                composable(Screen.MotionDna.route) {
+                composable(
+                    route = Screen.MotionDna.route,
+                    enterTransition = { enterFor(Screen.MotionDna.route) },
+                    exitTransition = { exitFor(Screen.MotionDna.route) },
+                    popEnterTransition = { enterFor(Screen.MotionDna.route) },
+                    popExitTransition = { exitFor(Screen.MotionDna.route) }
+                ) {
                     MotionDnaScreen(
                         todayActivity = todayActivity,
                         allActivities = allActivities,
@@ -337,7 +442,13 @@ fun NavGraph(
                     )
                 }
 
-                composable(Screen.FitnessTwin.route) {
+                composable(
+                    route = Screen.FitnessTwin.route,
+                    enterTransition = { enterFor(Screen.FitnessTwin.route) },
+                    exitTransition = { exitFor(Screen.FitnessTwin.route) },
+                    popEnterTransition = { enterFor(Screen.FitnessTwin.route) },
+                    popExitTransition = { exitFor(Screen.FitnessTwin.route) }
+                ) {
                     FitnessTwinScreen(
                         todayActivity = todayActivity,
                         allActivities = allActivities,
@@ -350,7 +461,13 @@ fun NavGraph(
                     )
                 }
 
-                composable(Screen.Settings.route) {
+                composable(
+                    route = Screen.Settings.route,
+                    enterTransition = { enterFor(Screen.Settings.route) },
+                    exitTransition = { exitFor(Screen.Settings.route) },
+                    popEnterTransition = { enterFor(Screen.Settings.route) },
+                    popExitTransition = { exitFor(Screen.Settings.route) }
+                ) {
                     SettingsScreen(
                         userProfile = userProfile,
                         isDarkMode = isDarkMode,
@@ -368,5 +485,6 @@ fun NavGraph(
                 }
             }
         }
+}
 }
 }

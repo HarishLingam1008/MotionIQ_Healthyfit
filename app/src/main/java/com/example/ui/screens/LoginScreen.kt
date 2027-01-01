@@ -1,6 +1,20 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,7 +85,13 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.FloatingChip
 import com.example.ui.components.GlassCard
+import com.example.ui.components.GradientText
+import com.example.ui.components.LocalSceneSpec
+import com.example.ui.components.OrbitRingDecoration
+import com.example.ui.components.SceneBackground
+import com.example.ui.components.ScreenScenes
 import com.example.ui.theme.CyberAccentMint
 import com.example.ui.theme.CyberPrimaryCyan
 import com.example.ui.theme.CyberSecondaryViolet
@@ -103,16 +123,29 @@ fun LoginScreen(
     var signUpConfirmPassword by remember { mutableStateOf("") }
     var signUpPasswordVisible by remember { mutableStateOf(false) }
 
+    // v1.3.0 immersive entrance: logo drops/scales in, card rises with rotationX.
+    val logoEntrance = remember { Animatable(0f) }
+    val cardEntrance = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        launch { logoEntrance.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 90f)) }
+        delay(220)
+        cardEntrance.animateTo(1f, tween(750, easing = FastOutSlowInEasing))
+    }
+
     // Forgot password dialog
     var showForgotPasswordDialog by remember { mutableStateOf(false) }
     var resetEmailInput by remember { mutableStateOf("") }
 
+    CompositionLocalProvider(LocalSceneSpec provides ScreenScenes.Login) {
     Surface(
         modifier = Modifier
             .fillMaxSize()
             .testTag("login_screen"),
-        color = MaterialTheme.colorScheme.background
+        color = Color.Transparent
     ) {
+      Box(modifier = Modifier.fillMaxSize()) {
+        // Immersive aurora-nebula 3D scene (non-interactive, never blocks taps).
+        SceneBackground(ScreenScenes.Login)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -127,35 +160,55 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                // MotionIQ Branding Header
+                // MotionIQ Branding Header: glossy 3D sphere logo orbited by rings.
                 Box(
                     modifier = Modifier
-                        .size(80.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(CyberPrimaryCyan, CyberSecondaryViolet)
-                            )
-                        ),
+                        .size(168.dp)
+                        .graphicsLayer {
+                            val e = logoEntrance.value
+                            scaleX = 0.4f + 0.6f * e
+                            scaleY = 0.4f + 0.6f * e
+                            translationY = (1f - e) * -160f
+                            rotationY = (1f - e) * 70f
+                            alpha = e.coerceIn(0f, 1f)
+                            cameraDistance = 16f * density
+                        },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
-                        contentDescription = "MotionIQ Logo",
-                        tint = Color.White,
-                        modifier = Modifier.size(48.dp)
+                    OrbitRingDecoration(
+                        colors = listOf(CyberPrimaryCyan, CyberSecondaryViolet, Color(0xFFFF4D8D)),
+                        modifier = Modifier.fillMaxSize()
                     )
+                    Box(
+                        modifier = Modifier
+                            .size(88.dp)
+                            .shadow(28.dp, CircleShape, clip = false, ambientColor = CyberSecondaryViolet, spotColor = CyberPrimaryCyan)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(Color.White, CyberPrimaryCyan, CyberSecondaryViolet, Color(0xFF2A0E5E))
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.DirectionsRun,
+                            contentDescription = "MotionIQ Logo",
+                            tint = Color.White,
+                            modifier = Modifier.size(52.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                Text(
+                GradientText(
                     text = "MotionIQ",
                     style = MaterialTheme.typography.displaySmall.copy(
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 1.sp
                     ),
-                    color = MaterialTheme.colorScheme.onBackground
+                    colors = listOf(Color(0xFF7DEBFF), Color.White, Color(0xFFC4B5FD), Color(0xFFFF8FBE))
                 )
 
                 Spacer(modifier = Modifier.height(2.dp))
@@ -166,14 +219,31 @@ fun LoginScreen(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 2.sp
                     ),
-                    color = SoftPrimary
+                    color = Color(0xFFBFE9FF)
                 )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Floating fitness chips bobbing in 3D around the header.
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FloatingChip("👟 Steps", Color(0xFF0077B6), phaseOffset = 0f)
+                    FloatingChip("🔥 Calories", Color(0xFFD9046C), phaseOffset = 1.6f)
+                    FloatingChip("🤖 AI Coach", Color(0xFF6D28D9), phaseOffset = 3.1f)
+                }
+
+                Spacer(modifier = Modifier.height(22.dp))
 
                 // Sign In / Sign Up Card Container
                 GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val e = cardEntrance.value
+                            translationY = (1f - e) * 180f
+                            rotationX = (1f - e) * 22f
+                            alpha = 0.15f + 0.85f * e
+                            cameraDistance = 18f * density
+                        },
                     shape = RoundedCornerShape(28.dp),
                     glowColor = CyberPrimaryCyan
                 ) {
@@ -467,7 +537,8 @@ fun LoginScreen(
                                     },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(50.dp)
+                                        .height(52.dp)
+                                        .shadow(18.dp, RoundedCornerShape(14.dp), clip = false, ambientColor = CyberPrimaryCyan, spotColor = CyberSecondaryViolet)
                                         .testTag("signin_button"),
                                     shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.buttonColors(
@@ -602,7 +673,8 @@ fun LoginScreen(
                                     },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(50.dp)
+                                        .height(52.dp)
+                                        .shadow(18.dp, RoundedCornerShape(14.dp), clip = false, ambientColor = CyberSecondaryViolet, spotColor = Color(0xFFFF4D8D))
                                         .testTag("signup_button"),
                                     shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.buttonColors(
@@ -646,21 +718,42 @@ fun LoginScreen(
 
                             Spacer(modifier = Modifier.height(18.dp))
 
-                            // Google Sign-In Button
+                            // Google Sign-In Button: glowing depth + press squash.
+                            val googleInteraction = remember { MutableInteractionSource() }
+                            val googlePressed by googleInteraction.collectIsPressedAsState()
+                            val googleScale by animateFloatAsState(
+                                targetValue = if (googlePressed) 0.94f else 1f,
+                                animationSpec = spring(dampingRatio = 0.5f, stiffness = 300f),
+                                label = "googlePressScale"
+                            )
                             Button(
                                 onClick = {
                                     onClearMessages()
                                     onGoogleSignInClick()
                                 },
+                                interactionSource = googleInteraction,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(50.dp)
+                                    .height(54.dp)
+                                    .graphicsLayer {
+                                        scaleX = googleScale; scaleY = googleScale
+                                        rotationX = if (googlePressed) 6f else 0f
+                                        cameraDistance = 16f * density
+                                    }
+                                    .shadow(
+                                        elevation = if (googlePressed) 6.dp else 20.dp,
+                                        shape = RoundedCornerShape(16.dp), clip = false,
+                                        ambientColor = CyberPrimaryCyan, spotColor = CyberSecondaryViolet
+                                    )
                                     .testTag("google_signin_button"),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, CyberPrimaryCyan.copy(alpha = 0.5f)),
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(
+                                    1.5.dp,
+                                    Brush.horizontalGradient(listOf(CyberPrimaryCyan, CyberSecondaryViolet, Color(0xFFFF4D8D)))
+                                ),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                    containerColor = Color.White.copy(alpha = 0.96f),
+                                    contentColor = Color(0xFF1F2430)
                                 )
                             ) {
                                 Row(
@@ -674,7 +767,7 @@ fun LoginScreen(
                                         style = MaterialTheme.typography.titleMedium.copy(
                                             fontWeight = FontWeight.SemiBold
                                         ),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = Color(0xFF1F2430)
                                     )
                                 }
                             }
@@ -707,11 +800,13 @@ fun LoginScreen(
                 Text(
                     text = "By signing in, you agree to MotionIQ's Terms of Service and Privacy Policy",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    color = Color.White.copy(alpha = 0.75f),
                     textAlign = TextAlign.Center
                 )
             }
         }
+      }
+    }
     }
 
     // Password Reset Dialog

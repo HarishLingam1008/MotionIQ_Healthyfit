@@ -57,8 +57,8 @@ fun CustomBarChart(
         animationProgress.animateTo(1f, animationSpec = tween(durationMillis = 900))
     }
 
-    val primaryCyan = CyberPrimaryCyan
-    val secondaryViolet = CyberSecondaryViolet
+    val primaryCyan = androidx.compose.ui.graphics.Color(0xFF00A896)
+    val secondaryViolet = androidx.compose.ui.graphics.Color(0xFF02C39A)
     val accentMint = CyberAccentMint
     val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
@@ -66,7 +66,7 @@ fun CustomBarChart(
 
     GlassCard(
         modifier = modifier.fillMaxWidth(),
-        glowColor = CyberSecondaryViolet,
+        glowColor = androidx.compose.ui.graphics.Color(0xFF00A896),
         testTag = "custom_bar_chart"
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
@@ -177,13 +177,34 @@ fun CustomBarChart(
                             cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
                         )
 
-                        // Active Neon Pillar
+                        // Active 3D pillar: side + top faces give real depth as it grows.
                         if (barHeightCalculated > 0) {
+                            val depth = 9.dp.toPx()
+                            drawPath(androidx.compose.ui.graphics.Path().apply {
+                                moveTo(xLeft + barWidth, yTop)
+                                lineTo(xLeft + barWidth + depth, yTop - depth)
+                                lineTo(xLeft + barWidth + depth, canvasHeight - depth)
+                                lineTo(xLeft + barWidth, canvasHeight)
+                                close()
+                            }, color = secondaryViolet.copy(alpha = 0.35f))
+                            drawPath(androidx.compose.ui.graphics.Path().apply {
+                                moveTo(xLeft, yTop)
+                                lineTo(xLeft + depth, yTop - depth)
+                                lineTo(xLeft + barWidth + depth, yTop - depth)
+                                lineTo(xLeft + barWidth, yTop)
+                                close()
+                            }, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f))
                             drawRoundRect(
                                 brush = brush,
                                 topLeft = Offset(xLeft, yTop),
                                 size = Size(barWidth, barHeightCalculated),
                                 cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                            )
+                            // Glossy cap highlight
+                            drawCircle(
+                                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f),
+                                radius = 3.5f,
+                                center = Offset(xCenter - barWidth * 0.18f, yTop + 7f)
                             )
                         }
 
