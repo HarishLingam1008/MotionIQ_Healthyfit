@@ -300,6 +300,7 @@ fun LoginScreen(
                             )
                             Tab(
                                 selected = selectedTabIndex == 1,
+                                modifier = Modifier.testTag("signup_tab"),
                                 onClick = {
                                     onClearMessages()
                                     selectedTabIndex = 1

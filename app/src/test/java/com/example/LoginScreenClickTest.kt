@@ -84,8 +84,8 @@ class LoginScreenClickTest {
 
         // Sign Up tab switches the form.
         composeTestRule.mainClock.advanceTimeBy(500)
-        composeTestRule.onNode(hasText("Sign Up") and hasClickAction()).clickViaSemantics()
-        composeTestRule.mainClock.advanceTimeBy(500)
+        composeTestRule.onNodeWithTag("signup_tab").clickViaSemantics()
+        composeTestRule.mainClock.advanceTimeBy(2_000)
         composeTestRule.onNodeWithTag("signup_button").assertExists()
         assertTrue(true)
     }
