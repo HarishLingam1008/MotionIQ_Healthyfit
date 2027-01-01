@@ -45,11 +45,7 @@
             android:name="com.example.service.StepTrackingService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="health" />
-
-        <meta-data
-            android:name="com.google.android.geo.API_KEY"
-            android:value="${MAPS_API_KEY}" />
+            android:foregroundServiceType="health|location" />
 
         <receiver
             android:name="com.example.receiver.BootReceiver"

@@ -48,6 +48,7 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
         private const val KEY_SAVED_TODAY_STEPS = "saved_today_steps"
         private const val KEY_OFFSET_STEPS = "offset_steps"
         private const val KEY_LAST_RAW_SENSOR = "last_raw_sensor_value"
+        private const val KEY_ACCEL_STEPS = "accel_steps_today"
     }
 
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -55,7 +56,9 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
 
     // Hardware Sensors
     val stepCounterSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+        ?: sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER, true)
     val stepDetectorSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
+        ?: sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR, true)
     val accelerometerSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     val gyroscopeSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
     val magnetometerSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
@@ -86,6 +89,9 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
 
     private val _lastStepAtMs = MutableStateFlow(0L)
     val lastStepAtMs: StateFlow<Long> = _lastStepAtMs.asStateFlow()
+
+    private val _diagnosticsText = MutableStateFlow("Sensor: starting…")
+    val diagnosticsText: StateFlow<String> = _diagnosticsText.asStateFlow()
 
     private val _countingActive = MutableStateFlow(false)
     val countingActive: StateFlow<Boolean> = _countingActive.asStateFlow()
@@ -137,11 +143,7 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
             true
         }
         _hasPermission.value = granted
-        if (!granted) {
-            _sensorStatus.value = "MotionIQ needs Physical Activity permission to count your steps."
-        } else {
-            updateSensorStatus()
-        }
+        updateSensorStatus()
         return granted
     }
 
@@ -164,7 +166,8 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
             savedBaseline = savedBaseline,
             savedBaseOffset = savedOffset,
             savedLastRaw = savedLastRaw,
-            savedSteps = savedSteps
+            savedSteps = savedSteps,
+            savedAccelSteps = prefs.getInt(KEY_ACCEL_STEPS, 0)
         )
 
         _liveSteps.value = stepEngine.todaySteps
@@ -181,6 +184,7 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
             .putInt(KEY_OFFSET_STEPS, stepEngine.baseOffsetSteps)
             .putFloat(KEY_LAST_RAW_SENSOR, stepEngine.lastRawSensorValue)
             .putInt(KEY_SAVED_TODAY_STEPS, stepEngine.todaySteps)
+            .putInt(KEY_ACCEL_STEPS, stepEngine.accelStepsToday)
             .commit() // synchronous: apply() can be lost if the process is killed
     }
 
@@ -192,21 +196,37 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
         }
     }
 
-    private fun updateSensorStatus() {
-        if (!_hasPermission.value) {
-            _sensorStatus.value = "MotionIQ needs Physical Activity permission to count your steps."
-            return
-        }
+    private var stepSensorsRegistered = false
+    private var accelRegistered = false
 
-        _countingActive.value = isListening && _hasPermission.value &&
-            (stepCounterSensor != null || stepDetectorSensor != null || accelerometerSensor != null)
+    private fun updateSensorStatus() {
+        _countingActive.value = isListening && (stepSensorsRegistered || accelRegistered)
         _sensorStatus.value = when {
-            stepCounterSensor != null && stepDetectorSensor != null -> "Counting active"
-            stepCounterSensor != null -> "Counting active"
-            stepDetectorSensor != null -> "Counting active"
+            !_hasPermission.value ->
+                "Counting via motion sensor — allow Physical Activity for accurate steps"
+            stepCounterSensor != null || stepDetectorSensor != null -> "Counting active"
             accelerometerSensor != null -> "Counting active (motion sensor)"
             else -> "Step sensor unavailable on this device"
         }
+        refreshDiagnostics()
+    }
+
+    fun refreshDiagnostics() {
+        val sensorName = when {
+            stepCounterSensor != null && stepDetectorSensor != null -> "step counter+detector"
+            stepCounterSensor != null -> "step counter"
+            stepDetectorSensor != null -> "step detector"
+            accelerometerSensor != null -> "motion sensor only"
+            else -> "no step sensor"
+        }
+        val lastHw = stepEngine.lastHardwareEventMs
+        val lastHwText = if (lastHw == 0L) "no hardware step event yet"
+            else "last hardware step ${((System.currentTimeMillis() - lastHw) / 1000).coerceAtLeast(0)}s ago"
+        _diagnosticsText.value =
+            "Permission: ${if (_hasPermission.value) "granted" else "NOT granted"} • " +
+            "Sensor: $sensorName${if (stepSensorsRegistered) "" else " (not registered)"} • " +
+            "Raw counter: ${if (stepEngine.lastRawSensorValue >= 0) stepEngine.lastRawSensorValue.toInt() else "—"} • " +
+            "$lastHwText • Motion steps: ${stepEngine.accelStepsToday}"
     }
 
     fun startListening() {
@@ -233,17 +253,24 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
         // todaySteps as the max of both, so there is no double counting and
         // the cumulative counter reconciles any detector misses (e.g. while
         // the process was dead) on the next counter event.
+        var registered = false
         stepCounterSensor?.let {
-            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST, 0)
+            registered = sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST, 0) || registered
         }
         stepDetectorSensor?.let {
-            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST, 0)
+            registered = sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST, 0) || registered
+        }
+        stepSensorsRegistered = registered
+        if (!registered && (stepCounterSensor != null || stepDetectorSensor != null)) {
+            Log.w(TAG, "Step sensor registration REJECTED (permission=${_hasPermission.value}) — motion-sensor counting continues")
         }
 
         // 2. Accelerometer only, for activity classification. Gyro/magnetometer/
         // rotation-vector at UI rate just burned battery and invited OEM
         // throttling; they never contributed to the step count.
-        accelerometerSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        accelRegistered = accelerometerSensor?.let {
+            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+        } ?: false
 
         isListening = true
         updateSensorStatus()
@@ -261,6 +288,8 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
         if (!isListening) return
         _isTracking.value = false
         _countingActive.value = false
+        stepSensorsRegistered = false
+        accelRegistered = false
         sensorManager.unregisterListener(this)
         isListening = false
         manualOverrideState = null
@@ -312,6 +341,7 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
                     persistBaseline()
                     Log.i(TAG, "REAL STEP DETECTED (Step Counter): ${stepEngine.todaySteps} (+${stepEngine.todaySteps - prevSteps})")
                 }
+                refreshDiagnostics()
             }
 
             Sensor.TYPE_STEP_DETECTOR -> {
@@ -345,12 +375,17 @@ class StepSensorManager(private val context: Context) : SensorEventListener {
                     computeOrientationFromAccelAndMag()
                 }
 
-                if (stepCounterSensor == null && stepDetectorSensor == null) {
-                    if (stepEngine.processAccelerometer(ax, ay, az, now)) {
+                // Always-on motion-sensor cross-check (max, never sum — see
+                // StepDetectionEngine.accelStepsToday). Skipped at vehicle
+                // speed so road vibration cannot invent steps.
+                if (gpsSpeed < 15f) {
+                    val accelBefore = stepEngine.accelStepsToday
+                    val stepped = stepEngine.processAccelerometer(ax, ay, az, now)
+                    if (stepped) {
                         _liveSteps.value = stepEngine.todaySteps
                         _lastStepAtMs.value = now
-                        persistBaseline()
                     }
+                    if (stepEngine.accelStepsToday != accelBefore) persistBaseline()
                 }
                 val smoothedMag = fusionEngine.processAccelerometer(ax, ay, az, now)
                 _liveIntensity.value = smoothedMag

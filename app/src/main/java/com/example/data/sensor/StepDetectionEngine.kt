@@ -52,6 +52,15 @@ class StepDetectionEngine {
     // Diagnostics & Validation state
     var lastStepTimestamp: Long = 0L; private set
     var totalStepsValidated: Int = 0; private set
+    // Accelerometer cross-check count for today. todaySteps is the MAX of the
+    // hardware-derived count and this, never the sum, so the two sources can
+    // run simultaneously without double counting. This is what saves the day
+    // when hardware step sensors exist but silently deliver nothing (missing
+    // ACTIVITY_RECOGNITION permission, OEM sensor-hub quirks): previously the
+    // accelerometer was only used when NO hardware sensor existed, so steps
+    // stayed at zero forever in exactly that situation.
+    var accelStepsToday: Int = 0; private set
+    var lastHardwareEventMs: Long = 0L; private set
 
     /**
      * Initializes baseline state from persistent storage.
@@ -62,7 +71,8 @@ class StepDetectionEngine {
         savedBaseline: Float,
         savedBaseOffset: Int,
         savedLastRaw: Float,
-        savedSteps: Int
+        savedSteps: Int,
+        savedAccelSteps: Int = 0
     ) {
         currentDateStr = todayDate
         if (savedDate == todayDate && savedDate.isNotBlank()) {
@@ -70,6 +80,7 @@ class StepDetectionEngine {
             baseOffsetSteps = savedBaseOffset
             lastRawSensorValue = savedLastRaw
             todaySteps = savedSteps.coerceAtLeast(0)
+            accelStepsToday = savedAccelSteps.coerceAtLeast(0)
             safeLog(
                 Log.INFO,
                 TAG,
@@ -81,6 +92,7 @@ class StepDetectionEngine {
             baseOffsetSteps = 0
             lastRawSensorValue = savedLastRaw
             todaySteps = 0
+            accelStepsToday = 0
             lastStepTimestamp = 0L
             safeLog(Log.INFO, TAG, "New calendar day initialized: $todayDate (0 steps, baseline=$sensorBaseline)")
         }
@@ -97,6 +109,7 @@ class StepDetectionEngine {
             sensorBaseline = if (lastRawSensorValue >= 0f) lastRawSensorValue else -1f
             baseOffsetSteps = 0
             todaySteps = 0
+            accelStepsToday = 0
             lastStepTimestamp = 0L
             return true
         }
@@ -116,6 +129,7 @@ class StepDetectionEngine {
         now: Long
     ): Boolean {
         activeSensorSource = "STEP_COUNTER"
+        lastHardwareEventMs = now
 
         if (rawSensorSteps < 0f) return false
 
@@ -187,15 +201,21 @@ class StepDetectionEngine {
      *
      * Each valid event represents exactly 1 detected step.
      */
+    private var lastDetectorMs: Long = 0L
+
     fun processHardwareStepDetector(now: Long): Boolean {
         activeSensorSource = "STEP_DETECTOR"
+        lastHardwareEventMs = now
 
-        val interval = now - lastStepTimestamp
-        if (lastStepTimestamp > 0L && interval < MIN_STEP_INTERVAL_MS) {
-            // Debounce impossible cadence (< 200ms = > 300 steps/min)
+        // Debounce on the detector's OWN timestamp: sharing lastStepTimestamp
+        // with the counter let a counter event suppress the detector event
+        // for the same step (and vice versa).
+        val interval = now - lastDetectorMs
+        if (lastDetectorMs > 0L && interval < MIN_STEP_INTERVAL_MS) {
             return false
         }
 
+        lastDetectorMs = now
         lastStepTimestamp = now
         todaySteps += 1
         totalStepsValidated += 1
@@ -220,6 +240,7 @@ class StepDetectionEngine {
         }
         baseOffsetSteps = 0
         todaySteps = 0
+        accelStepsToday = 0
         totalStepsValidated = 0
         lastStepTimestamp = 0L
         safeLog(Log.INFO, TAG, "[RESET] Today's steps reset to 0. New baseline=$sensorBaseline")
@@ -241,18 +262,27 @@ class StepDetectionEngine {
      * 280 ms refractory period reject shakes and double peaks.
      */
     fun processAccelerometer(ax: Float, ay: Float, az: Float, now: Long): Boolean {
-        activeSensorSource = "ACCELEROMETER"
         val magnitude = kotlin.math.sqrt(ax * ax + ay * ay + az * az)
         gravityEstimate = gravityEstimate * 0.9f + magnitude * 0.1f
         val dynamic = magnitude - gravityEstimate
         if (!accelAboveThreshold && dynamic > 1.2f) {
             accelAboveThreshold = true
-            if (now - lastAccelPeakMs >= 280L) {
+            val sinceLastPeak = now - lastAccelPeakMs
+            if (sinceLastPeak >= 280L) {
                 lastAccelPeakMs = now
-                todaySteps += 1
-                totalStepsValidated += 1
-                lastStepTimestamp = now
-                return true
+                // Burst validation: a lone shake/peak never counts. A peak
+                // counts only when it follows the previous peak at a walking
+                // cadence (280ms..1600ms), which real steps always do.
+                if (sinceLastPeak in 280L..1600L) {
+                    accelStepsToday += 1
+                    if (accelStepsToday > todaySteps) {
+                        todaySteps = accelStepsToday
+                        totalStepsValidated += 1
+                        lastStepTimestamp = now
+                        if (lastHardwareEventMs == 0L) activeSensorSource = "ACCELEROMETER"
+                        return true
+                    }
+                }
             }
         } else if (accelAboveThreshold && dynamic < 0.3f) {
             accelAboveThreshold = false
@@ -276,6 +306,7 @@ class StepDetectionEngine {
             val diff = steps - todaySteps
             baseOffsetSteps += diff
             todaySteps = steps
+            if (accelStepsToday < steps) accelStepsToday = steps
             safeLog(Log.INFO, TAG, "Synchronized with saved DB steps: $steps (baseline=$sensorBaseline, offset=$baseOffsetSteps)")
         }
     }

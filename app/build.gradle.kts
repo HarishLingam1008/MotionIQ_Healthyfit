@@ -17,12 +17,11 @@ android {
     applicationId = "com.aistudio.motioniq.fitapp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 6
-    versionName = "1.3.1"
+    versionCode = 7
+    versionName = "1.3.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     resourceConfigurations += listOf("en")
-    manifestPlaceholders["MAPS_API_KEY"] = "YOUR_GOOGLE_MAPS_API_KEY"
   }
 
   signingConfigs {
@@ -128,8 +127,6 @@ dependencies {
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.play.services.location)
-  implementation(libs.play.services.maps)
-  implementation(libs.maps.compose)
   implementation(libs.retrofit)
   implementation(libs.mlkit.text.recognition)
   implementation(libs.mlkit.image.labeling)

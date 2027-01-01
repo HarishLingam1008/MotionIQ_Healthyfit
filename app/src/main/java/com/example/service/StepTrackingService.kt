@@ -151,13 +151,28 @@ class StepTrackingService : Service() {
             // Health type only: including location makes startForeground
             // throw on Android 14+ when location permission is not granted,
             // which silently killed step counting.
+            // Session mode also tracks GPS: add LOCATION type when precise
+            // location is granted (Android 14+ requires it for location FGS),
+            // health-only otherwise so startForeground never throws.
+            val hasFine = androidx.core.content.ContextCompat.checkSelfPermission(
+                this, android.Manifest.permission.ACCESS_FINE_LOCATION
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val type = if (sessionMode && hasFine && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+            }
             try {
-                startForeground(
-                    NOTIFICATION_ID, notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
-                )
+                startForeground(NOTIFICATION_ID, notification, type)
             } catch (e: Exception) {
-                startForeground(NOTIFICATION_ID, notification)
+                try {
+                    startForeground(
+                        NOTIFICATION_ID, notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+                    )
+                } catch (e2: Exception) {
+                    startForeground(NOTIFICATION_ID, notification)
+                }
             }
         } else {
             startForeground(NOTIFICATION_ID, notification)

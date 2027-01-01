@@ -236,6 +236,8 @@ fun HomeDashboardScreen(
                 val hasPermission by sensorManager.hasPermission.collectAsStateWithLifecycle()
                 val countingActive by sensorManager.countingActive.collectAsStateWithLifecycle()
                 val lastStepAt by sensorManager.lastStepAtMs.collectAsStateWithLifecycle()
+                val diagnosticsText by sensorManager.diagnosticsText.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) { sensorManager.refreshDiagnostics() }
                 var batteryOk by remember {
                     mutableStateOf(BatteryOptimizationUtils.isIgnoringBatteryOptimizations(context))
                 }
@@ -280,7 +282,7 @@ fun HomeDashboardScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = when {
-                            !hasPermission -> "Steps paused — permission needed"
+                            !hasPermission -> "Counting via motion sensor — permission needed for accuracy"
                             countingActive -> "Counting active • walk and watch steps rise"
                             else -> sensorStatus
                         },
@@ -296,6 +298,13 @@ fun HomeDashboardScreen(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = diagnosticsText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("step_diagnostics")
+                )
                 Spacer(modifier = Modifier.height(12.dp))
 
                 if (!hasPermission) {

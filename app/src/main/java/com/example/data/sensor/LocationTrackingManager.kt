@@ -261,9 +261,6 @@ object LocationTrackingManager {
         val locationRequest = LocationRequest.Builder(priority, intervalMs).apply {
             setMinUpdateIntervalMillis(minIntervalMs)
             setMinUpdateDistanceMeters(minDistanceM)
-            if (isFine) {
-                setWaitForAccurateLocation(true)
-            }
         }.build()
 
         locationCallback = object : LocationCallback() {
@@ -380,7 +377,7 @@ object LocationTrackingManager {
      * Prevents noisy jitter while preserving smooth real-world motion trajectory.
      */
     private fun filterAndSmoothLocation(rawLocation: Location): Location {
-        val accuracy = if (rawLocation.accuracy > 0f) rawLocation.accuracy else 8f
+        val accuracy = (if (rawLocation.accuracy > 0f) rawLocation.accuracy else 8f).coerceAtMost(15f)
         if (kalmanVariance < 0) {
             kalmanLat = rawLocation.latitude
             kalmanLng = rawLocation.longitude
@@ -392,7 +389,7 @@ object LocationTrackingManager {
             (rawLocation.time - lastProcessedLocation!!.time).coerceAtLeast(300L)
         } else 1000L
 
-        kalmanVariance += (timeDeltaMs / 1000.0) * 1.5
+        kalmanVariance += (timeDeltaMs / 1000.0) * 25.0
 
         val kGain = kalmanVariance / (kalmanVariance + (accuracy * accuracy))
         kalmanLat += kGain * (rawLocation.latitude - kalmanLat)
@@ -431,15 +428,14 @@ object LocationTrackingManager {
 
         val smoothedLocation = filterAndSmoothLocation(rawLocation)
         _currentLocation.value = smoothedLocation
-        _altitudeMeters.value = smoothedLocation.altitude
-        lastProcessedLocation = smoothedLocation
+        _altitudeMeters.value = smoothedLocation.altitude.coerceAtLeast(0.0)
 
         // Calculate speed (m/s -> km/h)
         val rawSpeedKmh = if (smoothedLocation.hasSpeed() && smoothedLocation.speed >= 0f) {
             smoothedLocation.speed * 3.6f
-        } else if (lastRecordedLocation != null) {
-            val dist = lastRecordedLocation!!.distanceTo(smoothedLocation)
-            val timeSec = abs(smoothedLocation.time - lastRecordedLocation!!.time) / 1000.0
+        } else if (lastProcessedLocation != null && lastProcessedLocation !== smoothedLocation) {
+            val dist = lastProcessedLocation!!.distanceTo(smoothedLocation)
+            val timeSec = abs(smoothedLocation.time - lastProcessedLocation!!.time) / 1000.0
             if (timeSec > 0.3) (dist / timeSec).toFloat() * 3.6f else 0f
         } else 0f
 
@@ -448,6 +444,7 @@ object LocationTrackingManager {
             (_currentSpeedKmh.value * 0.3f) + (rawSpeedKmh * 0.7f)
         } else rawSpeedKmh
 
+        lastProcessedLocation = smoothedLocation
         _currentSpeedKmh.value = speedKmh
         if (speedKmh > _maxSpeedKmh.value) {
             _maxSpeedKmh.value = speedKmh.toDouble()
@@ -458,7 +455,7 @@ object LocationTrackingManager {
         // =========================================================================
         if (_isTrackingActive.value) {
             // Accuracy threshold for route recording (reject fixes > 45m unless initial)
-            val maxAllowedAccuracy = if (_routePoints.value.isEmpty()) 65f else 45f
+            val maxAllowedAccuracy = if (_routePoints.value.isEmpty()) 80f else 60f
             if (accuracy > maxAllowedAccuracy) {
                 Log.d(TAG, "GPS accuracy (±${accuracy}m) too low for route recording. Threshold: ${maxAllowedAccuracy}m.")
                 updateDiagnostics()
@@ -472,8 +469,10 @@ object LocationTrackingManager {
 
                 // 1. Stationary Anti-Jitter Protection:
                 // Prevents GPS noise from creating fake distances while user is standing still.
-                val isStationaryNoise = distanceBetween < 1.8f ||
-                        (speedKmh < 1.0f && distanceBetween < (accuracy * 0.35f).coerceAtLeast(1.8f))
+                // Old threshold scaled with accuracy: at ±40m it rejected
+                // every walking update (<14m), so distance stayed 0.00 km.
+                val isStationaryNoise = distanceBetween < 1.2f ||
+                        (speedKmh < 0.5f && distanceBetween < 2.5f)
 
                 if (isStationaryNoise) {
                     Log.d(TAG, "Ignored stationary GPS jitter (${distanceBetween}m, speed=${speedKmh} km/h).")

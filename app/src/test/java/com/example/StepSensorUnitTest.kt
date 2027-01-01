@@ -272,6 +272,52 @@ class StepSensorUnitTest {
         assertEquals(100, engine.todaySteps)
     }
 
+    private fun walkAccel(engine: StepDetectionEngine, steps: Int, startMs: Long): Long {
+        var now = startMs
+        repeat(20) { engine.processAccelerometer(0f, 0f, 9.81f, now); now += 50 }
+        repeat(steps) {
+            engine.processAccelerometer(0f, 0f, 13.5f, now); now += 200
+            engine.processAccelerometer(0f, 0f, 9.0f, now); now += 300
+        }
+        return now
+    }
+
+    @Test
+    fun test18_AccelCountsWhenHardwareSensorSilent() {
+        // Hardware sensor exists but never delivers (permission/OEM): steps
+        // must still count via the motion-sensor cross-check, not stay 0.
+        val engine = StepDetectionEngine()
+        engine.initializeBaseline("2026-08-31", "2026-08-31", -1f, 0, -1f, 0)
+        walkAccel(engine, 20, 1000L)
+        assertTrue("expected motion steps, got ${engine.todaySteps}", engine.todaySteps >= 18)
+    }
+
+    @Test
+    fun test19_AccelAndHardware_MaxNeverSum() {
+        val engine = StepDetectionEngine()
+        engine.initializeBaseline("2026-08-31", "2026-08-31", -1f, 0, -1f, 0)
+        engine.processHardwareStepCounter(10000f, 500L) // baseline
+        walkAccel(engine, 20, 1000L)
+        val accelCount = engine.todaySteps
+        // Hardware wakes up and reports the same walk: no double counting.
+        engine.processHardwareStepCounter(10000f + accelCount, 60000L)
+        assertEquals(accelCount, engine.todaySteps)
+        // Hardware ahead (counted while app dead): hardware wins.
+        engine.processHardwareStepCounter(10100f, 70000L)
+        assertEquals(100, engine.todaySteps)
+    }
+
+    @Test
+    fun test20_LoneShakeDoesNotCount() {
+        val engine = StepDetectionEngine()
+        engine.initializeBaseline("2026-08-31", "2026-08-31", -1f, 0, -1f, 0)
+        var now = 1000L
+        repeat(20) { engine.processAccelerometer(0f, 0f, 9.81f, now); now += 50 }
+        engine.processAccelerometer(0f, 0f, 14f, now); now += 200
+        engine.processAccelerometer(0f, 0f, 9f, now)
+        assertEquals(0, engine.todaySteps)
+    }
+
     @Test
     fun test17_RolloverWhileClosed_ThenWalk() {
         val engine = StepDetectionEngine()

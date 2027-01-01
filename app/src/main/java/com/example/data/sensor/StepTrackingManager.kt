@@ -44,7 +44,7 @@ object StepTrackingManager {
     private val _sessionSeconds = MutableStateFlow(0L)
     val sessionSeconds: StateFlow<Long> = _sessionSeconds.asStateFlow()
 
-    private val _sessionStartSteps = MutableStateFlow(0)
+    private val _sessionStartSteps = MutableStateFlow(-1)
     val sessionStartSteps: StateFlow<Int> = _sessionStartSteps.asStateFlow()
 
     private val _sessionSteps = MutableStateFlow(0)
@@ -75,15 +75,16 @@ object StepTrackingManager {
             scope.launch {
                 sensorManager?.liveSteps?.collect { totalSteps ->
                     if (_isTracking.value && !_isPaused.value) {
-                        val currentActivity = sensorManager?.activityState?.value ?: "Walking"
-                        if (currentActivity != "Cycling" && currentActivity != "Vehicle") {
-                            if (_sessionStartSteps.value <= 0) {
-                                _sessionStartSteps.value = totalSteps
-                            }
-                            val stepsInSession = (totalSteps - _sessionStartSteps.value).coerceAtLeast(0)
-                            _sessionSteps.value = stepsInSession
-                            updateCalculatedMetrics()
+                        // -1 sentinel = not captured yet. The old "<= 0" check
+                        // re-captured the start on the first real step when the
+                        // day total was 0, eating steps; and the activity gate
+                        // could freeze session steps entirely.
+                        if (_sessionStartSteps.value < 0) {
+                            _sessionStartSteps.value = totalSteps
                         }
+                        _sessionSteps.value =
+                            (totalSteps - _sessionStartSteps.value).coerceAtLeast(0)
+                        updateCalculatedMetrics()
                     }
                 }
             }
@@ -140,7 +141,7 @@ object StepTrackingManager {
         _isTracking.value = tracking
         _isPaused.value = paused
         _sessionSeconds.value = seconds
-        _sessionStartSteps.value = startSteps
+        _sessionStartSteps.value = if (tracking) startSteps else -1
         _sessionSteps.value = sessionSteps
         updateCalculatedMetrics()
 
@@ -197,13 +198,18 @@ object StepTrackingManager {
         saveState()
         startTimer()
 
+        sensorManager?.apply { checkPermission(); startListening(); flushSensors() }
         val serviceIntent = Intent(appContext, StepTrackingService::class.java).apply {
             action = StepTrackingService.ACTION_START
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            appContext.startForegroundService(serviceIntent)
-        } else {
-            appContext.startService(serviceIntent)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                appContext.startForegroundService(serviceIntent)
+            } else {
+                appContext.startService(serviceIntent)
+            }
+        } catch (e: Exception) {
+            Log.w("MotionIQ_Steps", "Session service start failed: ${e.message}")
         }
     }
 
@@ -287,7 +293,7 @@ object StepTrackingManager {
             .putBoolean(KEY_IS_TRACKING, false)
             .putBoolean(KEY_IS_PAUSED, false)
             .putLong(KEY_SESSION_SECONDS, 0L)
-            .putInt(KEY_SESSION_START_STEPS, 0)
+            .putInt(KEY_SESSION_START_STEPS, -1)
             .putInt(KEY_SESSION_STEPS, 0)
             .apply()
         _sessionSeconds.value = 0L
