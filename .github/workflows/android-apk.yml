@@ -32,10 +32,11 @@ jobs:
           keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
       - name: Unit tests
         run: |
-          ./gradlew :app:testDebugUnitTest --stacktrace || {
+          ./gradlew :app:testDebugUnitTest --stacktrace > /tmp/unit-test.log 2>&1 || {
             echo "=== failing test reports ==="
             grep -R -h -A 25 "<failure" app/build/test-results/ 2>/dev/null | head -n 200
-            MSG=$(grep -R -h -A 12 "<failure" app/build/test-results/ 2>/dev/null | head -c 3000 | tr '\n' ' ' | sed 's/%/%25/g')
+            tail -n 120 /tmp/unit-test.log
+            MSG=$(tail -c 3000 /tmp/unit-test.log | tr '\n' ' ' | sed 's/%/%25/g')
             echo "::error title=UnitTestFailure::$MSG"
             exit 1
           }
