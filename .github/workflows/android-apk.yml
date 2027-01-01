@@ -60,8 +60,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.3.1 >/dev/null 2>&1; then
-            gh release upload v1.3.1 MotionIQ.apk MotionIQ-arm64.apk --clobber
+          if gh release view v1.3.2 >/dev/null 2>&1; then
+            gh release upload v1.3.2 MotionIQ.apk MotionIQ-arm64.apk --clobber
           else
-            gh release create v1.3.1 MotionIQ.apk MotionIQ-arm64.apk --title "MotionIQ v1.3.1" --notes "MotionIQ v1.3.1: urgent fix — login buttons are clickable again (the taller 3D login form was centred inside a scrollable container, displacing tap targets; decorative 3D scenes are now pinned behind content and touch-transparent on every screen). Per-screen 3D themes and always-on step counting unchanged. MotionIQ.apk is universal for all phones; MotionIQ-arm64.apk is smaller for modern 64-bit phones. After installing, allow Physical Activity + notifications, and allow background counting when prompted."
+            gh release create v1.3.2 MotionIQ.apk MotionIQ-arm64.apk --title "MotionIQ v1.3.2" --notes "MotionIQ v1.3.2: steps now count via motion-sensor cross-check even if the hardware step sensor stays silent (e.g. Physical Activity permission not granted), with visible sensor diagnostics on Home; GPS map replaced with keyless OpenStreetMap (GoogleMap was blank on a placeholder API key) and GPS distance/speed filters fixed so walking distance accumulates. MotionIQ.apk is universal for all phones; MotionIQ-arm64.apk is smaller for modern 64-bit phones. After installing, allow Physical Activity + notifications, and allow background counting when prompted."
           fi
