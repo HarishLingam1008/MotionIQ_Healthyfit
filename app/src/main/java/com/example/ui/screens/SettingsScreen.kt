@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.UserProfile
 import com.example.data.sensor.SensorFusionDiagnostics
+import com.example.ui.components.AnimationPrefs
 import com.example.ui.components.GlassCard
 import com.example.ui.components.SensorDiagnosticsDialog
 import com.example.ui.components.StepGoalDialog
@@ -156,6 +157,38 @@ fun SettingsScreen(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = SoftPrimary,
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = Color.LightGray
+                        )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Animations: Calm (default) / Full
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(imageVector = Icons.Default.DarkMode, contentDescription = "Animations", tint = CyberSecondaryViolet)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(text = "Full Animations", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
+                            Text(
+                                text = if (AnimationPrefs.fullAnimations) "All motion effects on" else "Calm: less motion, better battery",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    val settingsContext = androidx.compose.ui.platform.LocalContext.current
+                    Switch(
+                        checked = AnimationPrefs.fullAnimations,
+                        onCheckedChange = { AnimationPrefs.set(settingsContext, it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = CyberSecondaryViolet,
                             uncheckedThumbColor = Color.White,
                             uncheckedTrackColor = Color.LightGray
                         )

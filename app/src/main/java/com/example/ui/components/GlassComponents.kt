@@ -86,28 +86,38 @@ fun GlassCard(
         animationSpec = springAnimationSpec(),
         label = "glassCardScale"
     )
-    // Gentle continuous 3D tilt so every card visibly floats in space.
-    val tiltTransition = rememberInfiniteTransition(label = "glassTilt")
-    val tiltPhase by tiltTransition.animateFloat(
-        initialValue = 0f, targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(7000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ), label = "glassTiltPhase"
-    )
-    val shimmer by tiltTransition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(4200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ), label = "glassShimmer"
-    )
+    // Calm (default): cards sit still with a fixed slight 3D tilt, no
+    // continuous floating/shimmer. Full: gentle continuous tilt + shimmer.
+    val tiltPhase: Float
+    val shimmer: Float
+    if (AnimationPrefs.fullAnimations) {
+        val tiltTransition = rememberInfiniteTransition(label = "glassTilt")
+        val tp by tiltTransition.animateFloat(
+            initialValue = 0f, targetValue = (2 * Math.PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(7000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ), label = "glassTiltPhase"
+        )
+        val sh by tiltTransition.animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(4200, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ), label = "glassShimmer"
+        )
+        tiltPhase = tp; shimmer = sh
+    } else {
+        tiltPhase = 0.6f; shimmer = 0.5f
+    }
 
     // Per-screen identity (v1.3.0): tilt/entrance/glow follow the scene.
     val scene = LocalSceneSpec.current
-    val entrance = remember { Animatable(0f) }
+    val entrance = remember { Animatable(if (AnimationPrefs.fullAnimations) 0f else 1f) }
     LaunchedEffect(Unit) {
-        entrance.animateTo(1f, animationSpec = tween(650, easing = FastOutSlowInEasing))
+        if (AnimationPrefs.fullAnimations) {
+            entrance.animateTo(1f, animationSpec = tween(650, easing = FastOutSlowInEasing))
+        }
     }
     val borderGradient = Brush.linearGradient(
         colors = listOf(
@@ -182,14 +192,17 @@ fun FloatingChip(
     modifier: Modifier = Modifier,
     phaseOffset: Float = 0f
 ) {
-    val transition = rememberInfiniteTransition(label = "chipBob")
-    val phase by transition.animateFloat(
-        initialValue = 0f, targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(3200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ), label = "chipPhase"
-    )
+    val phase = if (AnimationPrefs.fullAnimations) {
+        val transition = rememberInfiniteTransition(label = "chipBob")
+        val animated by transition.animateFloat(
+            initialValue = 0f, targetValue = (2 * Math.PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(3200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ), label = "chipPhase"
+        )
+        animated
+    } else 0f // Calm: chips don't bob
     val bob = sin(phase + phaseOffset) * 7f
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -226,7 +239,7 @@ fun AnimatedCountUpText(
 ) {
     val animatedValue by animateIntAsState(
         targetValue = targetValue,
-        animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = if (AnimationPrefs.fullAnimations) 1200 else 350, easing = FastOutSlowInEasing),
         label = "countUpText"
     )
 

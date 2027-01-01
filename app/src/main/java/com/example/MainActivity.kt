@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.model.GamificationAlert
 import com.example.ui.components.AchievementUnlockedDialog
+import com.example.ui.components.AnimationPrefs
 import com.example.ui.components.GamificationSnackbar
 import com.example.ui.components.LevelUpDialog
 import com.example.ui.navigation.NavGraph
@@ -71,6 +72,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AnimationPrefs.load(this) // Calm animations by default (v1.3.3)
         enableEdgeToEdge()
         Log.d("MotionIQ_Startup", "App started: MainActivity onCreate")
 

@@ -36,6 +36,7 @@ import com.example.data.model.AchievementEngine
 import com.example.data.model.LevelInfo
 import com.example.data.model.StreakInfo
 import com.example.data.sensor.SensorFusionDiagnostics
+import com.example.ui.components.AnimationPrefs
 import com.example.ui.components.LocalSceneSpec
 import com.example.ui.components.SceneBackground
 import com.example.ui.components.ScreenScenes
@@ -63,7 +64,8 @@ import android.content.Context
 
 
 /** v1.3.0: each destination enters with its own 3D-feel transition. */
-private fun enterFor(route: String): EnterTransition = when (route) {
+private fun enterFor(route: String): EnterTransition =
+    if (!AnimationPrefs.fullAnimations) fadeIn(tween(180)) else when (route) {
     Screen.Home.route -> fadeIn(tween(420)) + scaleIn(tween(420), initialScale = 0.88f) // zoom-orbit in
     Screen.Activity.route -> slideInHorizontally(tween(340)) { it } + fadeIn(tween(340)) // energy rush from right
     Screen.Map.route -> slideInVertically(tween(460)) { it / 2 } + fadeIn(tween(460)) + scaleIn(tween(460), initialScale = 0.94f) // route rise
@@ -78,7 +80,8 @@ private fun enterFor(route: String): EnterTransition = when (route) {
     else -> fadeIn(tween(380)) + scaleIn(tween(380), initialScale = 0.92f)
 }
 
-private fun exitFor(route: String): ExitTransition = when (route) {
+private fun exitFor(route: String): ExitTransition =
+    if (!AnimationPrefs.fullAnimations) fadeOut(tween(160)) else when (route) {
     Screen.Activity.route -> slideOutHorizontally(tween(300)) { -it / 2 } + fadeOut(tween(300))
     Screen.Analytics.route, Screen.Goals.route, Screen.Achievements.route -> slideOutVertically(tween(320)) { it / 3 } + fadeOut(tween(320)) + scaleOut(tween(320), targetScale = 0.94f)
     Screen.AiCoach.route, Screen.MotionDna.route, Screen.FitnessTwin.route -> fadeOut(tween(340)) + scaleOut(tween(340), targetScale = 1.1f)
@@ -156,7 +159,7 @@ fun NavGraph(
     CompositionLocalProvider(LocalSceneSpec provides sceneSpec) {
     Box(modifier = Modifier.fillMaxSize()) {
     // Each screen crossfades into its own animated 3D scene.
-    Crossfade(targetState = sceneSpec, animationSpec = tween(550), label = "sceneCrossfade") { spec ->
+    Crossfade(targetState = sceneSpec, animationSpec = tween(if (AnimationPrefs.fullAnimations) 550 else 200), label = "sceneCrossfade") { spec ->
         SceneBackground(spec)
     }
     Scaffold(
@@ -182,18 +185,10 @@ fun NavGraph(
             navController = navController,
             startDestination = Screen.Home.route,
             modifier = Modifier.padding(innerPadding),
-            enterTransition = {
-                slideInHorizontally(tween(380)) { it / 3 } + fadeIn(tween(380)) + scaleIn(tween(380), initialScale = 0.92f)
-            },
-            exitTransition = {
-                slideOutHorizontally(tween(380)) { -it / 4 } + fadeOut(tween(380)) + scaleOut(tween(380), targetScale = 1.05f)
-            },
-            popEnterTransition = {
-                slideInHorizontally(tween(380)) { -it / 3 } + fadeIn(tween(380)) + scaleIn(tween(380), initialScale = 1.05f)
-            },
-            popExitTransition = {
-                slideOutHorizontally(tween(380)) { it / 4 } + fadeOut(tween(380)) + scaleOut(tween(380), targetScale = 0.92f)
-            }
+            enterTransition = { enterFor("default") },
+            exitTransition = { exitFor("default") },
+            popEnterTransition = { enterFor("default") },
+            popExitTransition = { exitFor("default") }
         ) {
                 composable(
                     route = Screen.Home.route,

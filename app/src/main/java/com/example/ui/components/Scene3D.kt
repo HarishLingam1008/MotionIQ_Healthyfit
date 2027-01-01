@@ -180,12 +180,15 @@ val LocalSceneSpec = staticCompositionLocalOf { ScreenScenes.Home }
 /** Animated gradient text (login/splash titles). */
 @Composable
 fun GradientText(text: String, style: TextStyle, colors: List<Color>, modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "gradientTitle")
-    val shift by transition.animateFloat(
-        initialValue = 0f, targetValue = 600f,
-        animationSpec = infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Reverse),
-        label = "gradientShift"
-    )
+    val shift = if (AnimationPrefs.fullAnimations) {
+        val transition = rememberInfiniteTransition(label = "gradientTitle")
+        val animated by transition.animateFloat(
+            initialValue = 0f, targetValue = 600f,
+            animationSpec = infiniteRepeatable(tween(3600, easing = LinearEasing), RepeatMode.Reverse),
+            label = "gradientShift"
+        )
+        animated
+    } else 300f // Calm: static gradient
     Text(
         text = text,
         modifier = modifier,
@@ -202,12 +205,15 @@ fun GradientText(text: String, style: TextStyle, colors: List<Color>, modifier: 
 /** Rotating elliptical orbit rings + satellite dots, for logo decoration. */
 @Composable
 fun OrbitRingDecoration(colors: List<Color>, modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "logoOrbit")
-    val spin by transition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
-        label = "logoOrbitSpin"
-    )
+    val spin = if (AnimationPrefs.fullAnimations) {
+        val transition = rememberInfiniteTransition(label = "logoOrbit")
+        val animated by transition.animateFloat(
+            initialValue = 0f, targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+            label = "logoOrbitSpin"
+        )
+        animated
+    } else 35f // Calm: still rings
     // Decorative only: behind content, no semantics, never intercepts touches.
     Canvas(modifier = modifier.zIndex(-1f).clearAndSetSemantics {}) {
         val cx = size.width / 2f; val cy = size.height / 2f
@@ -236,22 +242,32 @@ fun OrbitRingDecoration(colors: List<Color>, modifier: Modifier = Modifier) {
 /** Full-screen animated 3D background for one screen identity. Non-interactive. */
 @Composable
 fun SceneBackground(spec: SceneSpec, modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "scene-${spec.id}")
-    val drift by transition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(8500, easing = LinearEasing), RepeatMode.Reverse),
-        label = "sceneDrift"
-    )
-    val spin by transition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(30000, easing = LinearEasing), RepeatMode.Restart),
-        label = "sceneSpin"
-    )
-    val pulse by transition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse),
-        label = "scenePulse"
-    )
+    // Calm (default): one still frame of the scene — identity colours and
+    // shapes remain, nothing drifts/spins/pulses. Full: original motion.
+    val drift: Float
+    val spin: Float
+    val pulse: Float
+    if (AnimationPrefs.fullAnimations) {
+        val transition = rememberInfiniteTransition(label = "scene-${spec.id}")
+        val d by transition.animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(8500, easing = LinearEasing), RepeatMode.Reverse),
+            label = "sceneDrift"
+        )
+        val s by transition.animateFloat(
+            initialValue = 0f, targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(30000, easing = LinearEasing), RepeatMode.Restart),
+            label = "sceneSpin"
+        )
+        val p by transition.animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse),
+            label = "scenePulse"
+        )
+        drift = d; spin = s; pulse = p
+    } else {
+        drift = 0.5f; spin = 40f; pulse = 0.5f
+    }
     // Decorative only: pinned behind content (zIndex -1), no semantics,
     // no pointer input — can never block taps on any screen.
     Canvas(modifier = modifier.zIndex(-1f).clearAndSetSemantics {}.fillMaxSize()) {
@@ -274,7 +290,7 @@ fun SceneBackground(spec: SceneSpec, modifier: Modifier = Modifier) {
             SceneVariant.LayeredGlass -> layeredGlass(spec, drift)
             SceneVariant.CalmWaves -> calmWaves(spec, drift)
         }
-        sparkles(spec, drift, count = if (spec.variant == SceneVariant.NebulaSpheres) 42 else 20)
+        sparkles(spec, drift, count = if (AnimationPrefs.fullAnimations) (if (spec.variant == SceneVariant.NebulaSpheres) 42 else 20) else 10)
     }
 }
 

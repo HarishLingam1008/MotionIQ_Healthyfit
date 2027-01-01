@@ -82,33 +82,39 @@ fun ProgressRing(
         )
     }
 
-    // Subtle glow pulse when goal is completed
-    val infiniteTransition = rememberInfiniteTransition(label = "goalGlow")
-    val glowPulse by infiniteTransition.animateFloat(
-        initialValue = 0.6f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseGlow"
-    )
+    // Calm (default): steady glow, still orbit, no ring tilt wobble.
+    val glowPulse: Float
+    val orbitSpin: Float
+    val ringTilt: Float
+    if (AnimationPrefs.fullAnimations) {
+        val infiniteTransition = rememberInfiniteTransition(label = "goalGlow")
+        val gp by infiniteTransition.animateFloat(
+            initialValue = 0.6f, targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1400, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ), label = "pulseGlow"
+        )
+        val os by infiniteTransition.animateFloat(
+            initialValue = 0f, targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(14000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ), label = "orbitSpin"
+        )
+        val rt by infiniteTransition.animateFloat(
+            initialValue = -4f, targetValue = 4f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(3600, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ), label = "ringTilt"
+        )
+        glowPulse = gp; orbitSpin = os; ringTilt = rt
+    } else {
+        glowPulse = 0.8f; orbitSpin = 0f; ringTilt = 0f
+    }
 
     val trackColor = Color.White.copy(alpha = 0.45f)
-    val orbitSpin by infiniteTransition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(14000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ), label = "orbitSpin"
-    )
-    val ringTilt by infiniteTransition.animateFloat(
-        initialValue = -4f, targetValue = 4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(3600, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ), label = "ringTilt"
-    )
     val primaryCyan = CyberPrimaryCyan
     val secondaryViolet = CyberSecondaryViolet
     val accentMint = CyberAccentMint

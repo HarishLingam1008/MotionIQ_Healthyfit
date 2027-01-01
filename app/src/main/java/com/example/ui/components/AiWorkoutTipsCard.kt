@@ -149,17 +149,18 @@ fun AiWorkoutTipsCard(
         if (selectedCategory == "All") plan.tips else plan.tips.filter { it.category == selectedCategory }
     }
 
-    // Glow pulse animation for AI card
-    val infiniteTransition = rememberInfiniteTransition(label = "AiGlow")
-    val glowAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 0.85f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "GlowAlpha"
-    )
+    // Calm (default): steady glow, no pulse.
+    val glowAlpha = if (AnimationPrefs.fullAnimations) {
+        val infiniteTransition = rememberInfiniteTransition(label = "AiGlow")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0.4f, targetValue = 0.85f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ), label = "GlowAlpha"
+        )
+        animated
+    } else 0.6f
 
     Surface(
         modifier = modifier

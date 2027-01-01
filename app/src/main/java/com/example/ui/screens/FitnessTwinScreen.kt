@@ -109,6 +109,7 @@ import com.example.data.local.DailyActivity
 import com.example.data.local.StepLog
 import com.example.data.local.UserProfile
 import com.example.data.model.StreakInfo
+import com.example.ui.components.AnimationPrefs
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.CyberAccentMint
 import com.example.ui.theme.CyberDarkBg
@@ -542,7 +543,7 @@ fun DigitalFitnessTwinAvatarCard(twin: FitnessTwinProfile) {
     val infiniteTransition = rememberInfiniteTransition(label = "twin_pulse")
 
     // Base cadence heartbeat pulse
-    val basePulseScale by infiniteTransition.animateFloat(
+    val basePulseScaleAnimated by infiniteTransition.animateFloat(
         initialValue = 0.94f,
         targetValue = 1.06f,
         animationSpec = infiniteRepeatable(
@@ -553,7 +554,7 @@ fun DigitalFitnessTwinAvatarCard(twin: FitnessTwinProfile) {
     )
 
     // Biomechanical halo rotation
-    val rotationAngle by infiniteTransition.animateFloat(
+    val rotationAngleAnimated by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
@@ -596,7 +597,7 @@ fun DigitalFitnessTwinAvatarCard(twin: FitnessTwinProfile) {
     }
 
     // 3. Celebratory Resonance Wave: Concentric ripple expanding outward
-    val celebrationWaveRadius by infiniteTransition.animateFloat(
+    val celebrationWaveRadiusAnimated by infiniteTransition.animateFloat(
         initialValue = 0.52f,
         targetValue = 1.18f,
         animationSpec = infiniteRepeatable(
@@ -606,7 +607,7 @@ fun DigitalFitnessTwinAvatarCard(twin: FitnessTwinProfile) {
         label = "goal_wave_radius"
     )
 
-    val celebrationWaveAlpha by infiniteTransition.animateFloat(
+    val celebrationWaveAlphaAnimated by infiniteTransition.animateFloat(
         initialValue = 0.70f,
         targetValue = 0.0f,
         animationSpec = infiniteRepeatable(
@@ -617,7 +618,7 @@ fun DigitalFitnessTwinAvatarCard(twin: FitnessTwinProfile) {
     )
 
     // 4. Stellar sparkle rotation frequency
-    val celebrationSparkleRotation by infiniteTransition.animateFloat(
+    val celebrationSparkleRotationAnimated by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
@@ -626,6 +627,14 @@ fun DigitalFitnessTwinAvatarCard(twin: FitnessTwinProfile) {
         ),
         label = "sparkle_rotation"
     )
+
+    // Calm (default): twin avatar sits still; Full restores pulse/halo/waves.
+    val fullAnim = AnimationPrefs.fullAnimations
+    val basePulseScale = if (fullAnim) basePulseScaleAnimated else 1f
+    val rotationAngle = if (fullAnim) rotationAngleAnimated else 0f
+    val celebrationWaveRadius = if (fullAnim) celebrationWaveRadiusAnimated else 0.85f
+    val celebrationWaveAlpha = if (fullAnim) celebrationWaveAlphaAnimated else 0f
+    val celebrationSparkleRotation = if (fullAnim) celebrationSparkleRotationAnimated else 0f
 
     val baseThemeColor = when (twin.activityLevel) {
         ActivityLevel.VERY_HIGH -> CyberPinkGlow

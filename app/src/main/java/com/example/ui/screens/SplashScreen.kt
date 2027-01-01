@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.components.AnimationPrefs
 import com.example.ui.components.GradientText
 import com.example.ui.components.OrbitRingDecoration
 import com.example.ui.components.SceneBackground
@@ -49,9 +50,14 @@ fun SplashScreen(onNavigateToHome: () -> Unit) {
     val titleEntrance = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        launch { entrance.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 85f)) }
-        delay(280)
-        launch { titleEntrance.animateTo(1f, tween(durationMillis = 650)) }
+        if (AnimationPrefs.fullAnimations) {
+            launch { entrance.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 85f)) }
+            delay(280)
+            launch { titleEntrance.animateTo(1f, tween(durationMillis = 650)) }
+        } else {
+            launch { entrance.animateTo(1f, tween(durationMillis = 300)) }
+            launch { titleEntrance.animateTo(1f, tween(durationMillis = 300)) }
+        }
         delay(1000)
         onNavigateToHome()
     }

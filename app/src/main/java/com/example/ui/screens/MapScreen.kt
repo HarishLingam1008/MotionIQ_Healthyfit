@@ -330,6 +330,7 @@ fun MapScreen(
                 modifier = Modifier.fillMaxSize(),
                 followCenter = isAutoCenterEnabled,
                 initialZoom = 17f,
+                accuracyMeters = gpsAccuracyMeters.takeIf { it > 0f },
                 onUserPan = { isAutoCenterEnabled = false }
             )
 

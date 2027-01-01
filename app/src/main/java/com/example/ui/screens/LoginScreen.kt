@@ -87,6 +87,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.AnimationPrefs
 import com.example.ui.components.FloatingChip
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientText
@@ -129,9 +130,15 @@ fun LoginScreen(
     val logoEntrance = remember { Animatable(0f) }
     val cardEntrance = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        launch { logoEntrance.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 90f)) }
-        delay(220)
-        cardEntrance.animateTo(1f, tween(750, easing = FastOutSlowInEasing))
+        // Calm (default): short gentle fade/rise, no bounce. Full: springy drop-in.
+        if (AnimationPrefs.fullAnimations) {
+            launch { logoEntrance.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 90f)) }
+            delay(220)
+            cardEntrance.animateTo(1f, tween(750, easing = FastOutSlowInEasing))
+        } else {
+            launch { logoEntrance.animateTo(1f, tween(350, easing = FastOutSlowInEasing)) }
+            cardEntrance.animateTo(1f, tween(350, easing = FastOutSlowInEasing))
+        }
     }
 
     // Forgot password dialog
